@@ -1,0 +1,22 @@
+name: Send daily trends
+
+on:
+  push:
+    branches: [main]
+    paths: ["trends/today.md"]
+  workflow_dispatch:
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - name: Send trends
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: python send_trends.py
