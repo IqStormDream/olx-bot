@@ -3,7 +3,7 @@ name: Send daily trends
 on:
   push:
     branches: [main]
-    paths: ["trends/today.md"]
+    paths: ["content.json"]
   workflow_dispatch:
 
 jobs:
