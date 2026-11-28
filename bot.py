@@ -102,6 +102,14 @@ def handle_commands(data):
                 f"📦 Listings seen: {len(data['seen'])}"))
 
 
+BROWSER_HEADERS = {
+    "User-Agent": HEADERS["User-Agent"],
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    "Accept-Language": "ru-RU,ru;q=0.9,uz;q=0.8,en;q=0.7",
+    "Referer": "https://www.olx.uz/",
+}
+
+
 def fetch_offers(query):
     params = {"offset": 0, "limit": 40, "query": query, "sort_by": "created_at:desc"}
     try:
@@ -109,8 +117,47 @@ def fetch_offers(query):
         r.raise_for_status()
         return r.json().get("data", [])
     except Exception as e:
-        print(f"[olx] '{query}' failed: {e}")
+        print(f"[olx api] '{query}' failed: {e}")
+    return fetch_offers_html(query)
+
+
+def fetch_offers_html(query):
+    """Fallback: read the normal search page and its embedded JSON."""
+    url = "https://www.olx.uz/list/q-" + "-".join(query.split()) + "/"
+    try:
+        r = requests.get(url, params={"search[order]": "created_at:desc"},
+                         headers=BROWSER_HEADERS, timeout=30)
+        print(f"[olx html] '{query}' -> HTTP {r.status_code}, {len(r.text)} bytes")
+        r.raise_for_status()
+        m = re.search(r'window\.__PRERENDERED_STATE__\s*=\s*("(?:[^"\\]|\\.)*")', r.text)
+        if not m:
+            print("[olx html] no embedded data found")
+            return []
+        state = json.loads(json.loads(m.group(1)))
+        ads = ((state.get("listing") or {}).get("listing") or {}).get("ads") or []
+        return [html_ad_to_offer(a) for a in ads]
+    except Exception as e:
+        print(f"[olx html] '{query}' failed: {e}")
         return []
+
+
+def html_ad_to_offer(ad):
+    price = ad.get("price") or {}
+    reg = price.get("regularPrice") or {}
+    photos = ad.get("photos") or []
+    return {
+        "id": ad.get("id"),
+        "title": ad.get("title", ""),
+        "description": ad.get("description", ""),
+        "url": ad.get("url", ""),
+        "params": [{"key": "price", "value": {
+            "label": price.get("displayValue"),
+            "value": reg.get("value"),
+            "currency": reg.get("currencyCode", ""),
+        }}],
+        "photos": [{"link": photos[0]}] if photos and isinstance(photos[0], str) else photos,
+        "location": {"city": {"name": (ad.get("location") or {}).get("cityName", "")}},
+    }
 
 
 def parse_offer(offer):
