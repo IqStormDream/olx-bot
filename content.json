@@ -4,25 +4,87 @@
   "menus": {
     "main": {
       "text": "What do you need?",
-      "buttons": [[["Regant", "regant"], ["Perfectorising", "perfecto"]]]
+      "buttons": [
+        [
+          [
+            "Regant",
+            "regant"
+          ],
+          [
+            "Perfectorising",
+            "perfecto"
+          ]
+        ],
+        [
+          [
+            "Gym",
+            "gym"
+          ]
+        ]
+      ]
     },
     "regant": {
       "text": "<b>Regant</b> | ad ideas",
       "buttons": [
-        [["Uzbek trending ad reels", "uz"]],
-        [["Worldwide trending reels", "world"]],
-        [["Office videos, text only", "office"]],
-        [["Wants and Needs: latest reel", "wn"]],
-        [["Song of the week", "song"]],
-        [["Back", "main"]]
+        [
+          [
+            "Uzbek trending ad reels",
+            "uz"
+          ]
+        ],
+        [
+          [
+            "Worldwide trending reels",
+            "world"
+          ]
+        ],
+        [
+          [
+            "Office videos, text only",
+            "office"
+          ]
+        ],
+        [
+          [
+            "Wants and Needs: latest reel",
+            "wn"
+          ]
+        ],
+        [
+          [
+            "Song of the week",
+            "song"
+          ]
+        ],
+        [
+          [
+            "Back",
+            "main"
+          ]
+        ]
       ]
     },
     "perfecto": {
       "text": "<b>Perfectorising</b> | what to film",
       "buttons": [
-        [["Easy to make", "easy"]],
-        [["Harder, huge potential", "hard"]],
-        [["Back", "main"]]
+        [
+          [
+            "Easy to make",
+            "easy"
+          ]
+        ],
+        [
+          [
+            "Harder, huge potential",
+            "hard"
+          ]
+        ],
+        [
+          [
+            "Back",
+            "main"
+          ]
+        ]
       ]
     }
   },

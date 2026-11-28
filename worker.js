@@ -9,9 +9,22 @@
 
 const CONTENT_URL = "https://raw.githubusercontent.com/IqStormDream/olx-bot/main/content.json";
 
+// Gym log needs a KV namespace bound as GYM (Settings > Bindings) and a cron
+// trigger "0 16 * * *" (21:00 Tashkent) for the evening check.
+
 // Used only if content.json can't be loaded.
 const FALLBACK_MENUS = {
-  main: { text: "What do you need?", buttons: [[["Regant", "regant"], ["Perfectorising", "perfecto"]]] },
+  main: { text: "What do you need?", buttons: [[["Regant", "regant"], ["Perfectorising", "perfecto"]], [["Gym", "gym"]]] },
+};
+
+const GYM_MENU = {
+  text: "<b>Gym</b>",
+  buttons: [
+    [["Trained today", "g_today"]],
+    [["Log a lift", "g_lift"]],
+    [["My PRs", "g_prs"], ["This month", "g_month"]],
+    [["Back", "main"]],
+  ],
 };
 
 export default {
@@ -39,14 +52,36 @@ export default {
 
     return new Response("Perfecto Assistant is running.");
   },
+
+  // Evening check at 21:00 Tashkent: ask if today isn't logged yet.
+  async scheduled(event, env, ctx) {
+    if (!env.GYM) return;
+    const chats = JSON.parse((await env.GYM.get("chats")) || "[]");
+    for (const chatId of chats) {
+      const days = await getJSON(env, `${chatId}:days`, {});
+      if (days[today()]) continue;
+      await tg(env, "sendMessage", {
+        chat_id: chatId,
+        text: "Did you train today?",
+        reply_markup: keyboard([[["Yes, I trained", "g_today"], ["Rest day", "g_rest"]]]),
+      });
+    }
+  },
 };
 
 async function handle(update, env) {
   const content = await loadContent();
-  const menus = content?.menus || FALLBACK_MENUS;
+  const menus = { ...(content?.menus || FALLBACK_MENUS), gym: GYM_MENU };
 
   if (update.message) {
-    return showMenu(env, update.message.chat.id, menus, "main");
+    const chatId = update.message.chat.id;
+    await rememberChat(env, chatId);
+    const lift = parseLift(update.message.text || "");
+    if (lift && env.GYM) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: await logLift(env, chatId, lift), parse_mode: "HTML" });
+      return showMenu(env, chatId, menus, "gym");
+    }
+    return showMenu(env, chatId, menus, "main");
   }
 
   const cq = update.callback_query;
@@ -56,6 +91,13 @@ async function handle(update, env) {
   await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
 
   if (data === "open") return showMenu(env, chatId, menus, "main");
+
+  if (data.startsWith("g_")) {
+    await rememberChat(env, chatId);
+    const text = env.GYM ? await gymAction(env, chatId, data) : "Gym log isn't set up yet: the GYM storage binding is missing in Cloudflare.";
+    await tg(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML" });
+    return data === "g_lift" ? null : showMenu(env, chatId, menus, "gym");
+  }
 
   if (menus[data]) {
     return tg(env, "editMessageText", {
@@ -137,6 +179,100 @@ async function latestReel(env) {
   } catch {
     return `Couldn't reach Instagram right now.\nTheir page: ${profile}`;
   }
+}
+
+// ---------- gym log ----------
+
+function today() {
+  return new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 10); // Tashkent date
+}
+
+async function getJSON(env, key, fallback) {
+  const v = await env.GYM.get(key);
+  return v ? JSON.parse(v) : fallback;
+}
+
+async function rememberChat(env, chatId) {
+  if (!env.GYM) return;
+  const chats = JSON.parse((await env.GYM.get("chats")) || "[]");
+  if (!chats.includes(chatId)) {
+    chats.push(chatId);
+    await env.GYM.put("chats", JSON.stringify(chats));
+  }
+}
+
+// "bench 80 5", "squat 100x5", "Bench Press 62.5 kg 8"
+function parseLift(text) {
+  const m = text.trim().match(/^([a-zA-ZЀ-ӿ' ]+?)\s+(\d+(?:[.,]\d+)?)\s*(?:kg)?\s*(?:x|\*|\s)\s*(\d+)$/i);
+  if (!m) return null;
+  return { name: m[1].trim().toLowerCase().replace(/\s+/g, " "), kg: parseFloat(m[2].replace(",", ".")), reps: parseInt(m[3], 10) };
+}
+
+async function markDay(env, chatId, kind) {
+  const days = await getJSON(env, `${chatId}:days`, {});
+  if (days[today()] !== "gym") days[today()] = kind;
+  await env.GYM.put(`${chatId}:days`, JSON.stringify(days));
+  return days;
+}
+
+function stats(days) {
+  const t = today();
+  const month = t.slice(0, 7);
+  const gymDays = Object.keys(days).filter((d) => days[d] === "gym").sort();
+  const thisMonth = gymDays.filter((d) => d.startsWith(month));
+  const weekAgo = new Date(Date.parse(t) - 6 * 86400000).toISOString().slice(0, 10);
+  const thisWeek = gymDays.filter((d) => d >= weekAgo);
+  // weekly streak: consecutive 7-day blocks (ending today) with at least one session
+  let streak = 0;
+  for (let w = 0; w < 52; w++) {
+    const end = new Date(Date.parse(t) - w * 7 * 86400000).toISOString().slice(0, 10);
+    const start = new Date(Date.parse(t) - (w * 7 + 6) * 86400000).toISOString().slice(0, 10);
+    if (gymDays.some((d) => d >= start && d <= end)) streak++;
+    else break;
+  }
+  return { thisMonth, thisWeek, streak };
+}
+
+async function gymAction(env, chatId, action) {
+  if (action === "g_today") {
+    const s = stats(await markDay(env, chatId, "gym"));
+    return `Logged ${today()} as a gym day.\nThis week: ${s.thisWeek.length} session${s.thisWeek.length === 1 ? "" : "s"}. This month: ${s.thisMonth.length}.\nWeekly streak: ${s.streak} week${s.streak === 1 ? "" : "s"} in a row.`;
+  }
+  if (action === "g_rest") {
+    await markDay(env, chatId, "rest");
+    return "Rest day logged. Recover well.";
+  }
+  if (action === "g_lift") {
+    return "Send your top set like this:\n<code>bench 80 5</code>\n(exercise, kg, reps). Also works: <code>squat 100x5</code>\nI'll tell you if it's a new personal record.";
+  }
+  if (action === "g_prs") {
+    const prs = await getJSON(env, `${chatId}:prs`, {});
+    const names = Object.keys(prs).sort();
+    if (!names.length) return "No lifts logged yet. Tap 'Log a lift' to start.";
+    return "<b>Personal records</b>\n" + names.map((n) => `${esc(n)}: ${prs[n].kg} kg x ${prs[n].reps} (${prs[n].date})`).join("\n");
+  }
+  if (action === "g_month") {
+    const s = stats(await getJSON(env, `${chatId}:days`, {}));
+    const dates = s.thisMonth.map((d) => d.slice(8)).join(", ") || "none yet";
+    return `<b>This month</b>\nSessions: ${s.thisMonth.length}\nDays: ${dates}\nThis week: ${s.thisWeek.length}\nWeekly streak: ${s.streak}`;
+  }
+  return "Unknown action.";
+}
+
+async function logLift(env, chatId, lift) {
+  await markDay(env, chatId, "gym");
+  const prs = await getJSON(env, `${chatId}:prs`, {});
+  const old = prs[lift.name];
+  const isPR = !old || lift.kg > old.kg || (lift.kg === old.kg && lift.reps > old.reps);
+  let text = `Saved: ${esc(lift.name)} ${lift.kg} kg x ${lift.reps}.`;
+  if (isPR) {
+    prs[lift.name] = { kg: lift.kg, reps: lift.reps, date: today() };
+    await env.GYM.put(`${chatId}:prs`, JSON.stringify(prs));
+    text += old ? `\n<b>New PR!</b> Previous best: ${old.kg} kg x ${old.reps} (${old.date}).` : "\nFirst entry for this lift, so it's your PR for now.";
+  } else {
+    text += `\nYour PR is ${old.kg} kg x ${old.reps} (${old.date}).`;
+  }
+  return text;
 }
 
 async function tg(env, method, body) {
