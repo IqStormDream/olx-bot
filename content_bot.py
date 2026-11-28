@@ -38,9 +38,9 @@ def pick(ideas, used):
 def fmt(title, idea):
     return (
         f"<b>{title}</b>\n"
-        f"🎣 Hook: {idea['hook']}\n"
-        f"🎬 Format: {idea['format']}\n"
-        f"💡 Lesson: {idea['lesson']}"
+        f"Hook: {idea['hook']}\n"
+        f"Format: {idea['format']}\n"
+        f"Lesson: {idea['lesson']}"
     )
 
 
@@ -55,11 +55,11 @@ def main():
     p = pick(ideas["perfectorising"], state.setdefault("perfectorising", []))
     r = pick(ideas["regant"], state.setdefault("regant", []))
     text = (
-        "☀️ <b>Today's content ideas</b>\n\n"
-        + fmt("📱 @perfectorising", p)
+        "<b>Today's content ideas</b>\n\n"
+        + fmt("@perfectorising", p)
         + "\n\n"
-        + fmt("🏗 Regant", r)
-        + "\n\nFilm it today, post it tonight. 💪"
+        + fmt("Regant", r)
+        + "\n\nFilm it today, post it tonight."
     )
 
     for chat_id in chats:

@@ -1,35 +1,17 @@
-// Perfecto Assistant — Telegram bot with menus, running on a free Cloudflare Worker.
-// Settings (Cloudflare → your worker → Settings → Variables and Secrets):
+// Perfecto Assistant: Telegram bot with menus, running on a free Cloudflare Worker.
+// Menus and content come from content.json in the GitHub repo, so new buttons
+// and daily updates need no changes here.
+// Settings (Cloudflare > worker > Settings > Variables and Secrets):
 //   BOT_TOKEN   (secret)  token from @BotFather
-//   IG_USER_ID  (secret)  your Instagram business account ID   (for the wantsandneeds button)
-//   IG_TOKEN    (secret)  Meta access token                    (for the wantsandneeds button)
-//   WN_USERNAME (text)    optional, defaults to "wantsandneeds"
+//   IG_USER_ID  (secret)  your Instagram business account ID   (Wants and Needs button)
+//   IG_TOKEN    (secret)  Meta access token                    (Wants and Needs button)
+//   WN_USERNAME (text)    optional, defaults to "wantsandneedsbrand_"
 
 const CONTENT_URL = "https://raw.githubusercontent.com/IqStormDream/olx-bot/main/content.json";
 
-const MENUS = {
-  main: {
-    text: "👋 What do you need?",
-    buttons: [[{ text: "🏗 Regant", callback_data: "regant" }, { text: "😂 Perfectorising", callback_data: "perfecto" }]],
-  },
-  regant: {
-    text: "🏗 <b>Regant</b> — ad ideas",
-    buttons: [
-      [{ text: "🇺🇿 Trending ad reels", callback_data: "uz" }],
-      [{ text: "🌍 Worldwide trending reels", callback_data: "world" }],
-      [{ text: "⭐ wantsandneeds", callback_data: "wn" }],
-      [{ text: "🎵 Song of the week", callback_data: "song" }],
-      [{ text: "⬅️ Back", callback_data: "main" }],
-    ],
-  },
-  perfecto: {
-    text: "😂 <b>Perfectorising</b> — what to film",
-    buttons: [
-      [{ text: "🟢 Easy to make", callback_data: "easy" }],
-      [{ text: "🚀 Harder, huge potential", callback_data: "hard" }],
-      [{ text: "⬅️ Back", callback_data: "main" }],
-    ],
-  },
+// Used only if content.json can't be loaded.
+const FALLBACK_MENUS = {
+  main: { text: "What do you need?", buttons: [[["Regant", "regant"], ["Perfectorising", "perfecto"]]] },
 };
 
 export default {
@@ -43,7 +25,7 @@ export default {
         secret_token: secret,
         allowed_updates: ["message", "callback_query"],
       });
-      return new Response(res.ok ? "✅ Bot connected! Open Telegram and send /start" : `❌ ${res.description}`);
+      return new Response(res.ok ? "Bot connected. Open Telegram and send /start" : `Error: ${res.description}`);
     }
 
     if (url.pathname === "/hook" && request.method === "POST") {
@@ -60,9 +42,11 @@ export default {
 };
 
 async function handle(update, env) {
+  const content = await loadContent();
+  const menus = content?.menus || FALLBACK_MENUS;
+
   if (update.message) {
-    const chatId = update.message.chat.id;
-    return showMenu(env, chatId, "main");
+    return showMenu(env, update.message.chat.id, menus, "main");
   }
 
   const cq = update.callback_query;
@@ -71,36 +55,44 @@ async function handle(update, env) {
   const data = cq.data;
   await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
 
-  if (data === "open") return showMenu(env, chatId, "main");
+  if (data === "open") return showMenu(env, chatId, menus, "main");
 
-  if (MENUS[data]) {
+  if (menus[data]) {
     return tg(env, "editMessageText", {
       chat_id: chatId,
       message_id: cq.message.message_id,
-      text: MENUS[data].text,
+      text: menus[data].text,
       parse_mode: "HTML",
-      reply_markup: { inline_keyboard: MENUS[data].buttons },
+      reply_markup: keyboard(menus[data].buttons),
     });
   }
 
-  const backTo = ["easy", "hard"].includes(data) ? "perfecto" : "regant";
   let text;
+  let back = "regant";
   if (data === "wn") {
     text = await latestReel(env);
+  } else if (content?.sections?.[data]) {
+    const s = content.sections[data];
+    back = s.back || "main";
+    text = render(content, s, back === "perfecto");
   } else {
-    const content = await loadContent();
-    text = content ? render(content, data) : "⚠️ Couldn't load today's content. Try again in a minute.";
+    text = "Couldn't load this right now. Try again in a minute.";
+    back = "main";
   }
   await tg(env, "sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: false });
-  return showMenu(env, chatId, backTo);
+  return showMenu(env, chatId, menus, menus[back] ? back : "main");
 }
 
-function showMenu(env, chatId, name) {
+function keyboard(rows) {
+  return { inline_keyboard: rows.map((row) => row.map(([text, data]) => ({ text, callback_data: data }))) };
+}
+
+function showMenu(env, chatId, menus, name) {
   return tg(env, "sendMessage", {
     chat_id: chatId,
-    text: MENUS[name].text,
+    text: menus[name].text,
     parse_mode: "HTML",
-    reply_markup: { inline_keyboard: MENUS[name].buttons },
+    reply_markup: keyboard(menus[name].buttons),
   });
 }
 
@@ -113,43 +105,37 @@ async function loadContent() {
   }
 }
 
-function render(c, key) {
-  const head = `<i>Updated: ${esc(c.updated || "")}</i>\n\n`;
-  if (key === "song") {
-    const s = c.regant.song;
-    return `${head}🎵 <b>Song of the week</b>\n<b>${esc(s.title)}</b>\n${s.link}\n\n💡 ${esc(s.note)}`;
-  }
-  const titles = { uz: "🇺🇿 Trending ad reels", world: "🌍 Worldwide trending reels", easy: "🟢 Easy to make", hard: "🚀 Harder, huge potential" };
-  const section = key === "uz" || key === "world" ? c.regant[key] : c.perfecto[key];
-  if (!section) return "Nothing here yet.";
-  let out = `${head}<b>${titles[key]}</b>\n${esc(section.intro || "")}\n`;
-  section.items.forEach((it, i) => {
-    out += `\n<b>${i + 1}. ${esc(it.title)}</b>\n${it.link ? it.link + "\n" : ""}➡️ ${esc(it.note)}\n`;
+function render(c, s, showBest) {
+  let out = `<b>${esc(s.title)}</b>\n<i>Updated ${esc(c.updated || "")}</i>\n`;
+  if (s.intro) out += `\n${esc(s.intro)}\n`;
+  (s.items || []).forEach((it, i) => {
+    out += `\n<b>${i + 1}. ${esc(it.title)}</b>\n`;
+    if (it.link) out += `${it.link}\n`;
+    out += `${esc(it.note)}\n`;
   });
-  if (["easy", "hard"].includes(key) && c.best_today) out += `\n🏆 ${esc(c.best_today)}`;
+  if (showBest && c.best_today) out += `\n<b>Best to film today:</b> ${esc(c.best_today)}`;
   return out;
 }
 
 async function latestReel(env) {
-  const user = env.WN_USERNAME || "wantsandneeds";
+  const user = env.WN_USERNAME || "wantsandneedsbrand_";
   const profile = `https://www.instagram.com/${user}/`;
   if (!env.IG_USER_ID || !env.IG_TOKEN) {
-    return `⭐ <b>${user}</b>\nThe automatic latest-reel button isn't connected yet (Instagram API setup pending).\nTheir page: ${profile}`;
+    return `<b>Wants and Needs</b>\nThe automatic latest-reel button isn't connected yet (Instagram API setup pending).\nTheir reels: ${profile}reels/`;
   }
   const fields = `business_discovery.username(${user}){media.limit(15){permalink,media_product_type,caption,timestamp}}`;
   const api = `https://graph.facebook.com/v21.0/${env.IG_USER_ID}?fields=${encodeURIComponent(fields)}&access_token=${env.IG_TOKEN}`;
   try {
-    const res = await fetch(api);
-    const json = await res.json();
-    if (json.error) return `⚠️ Instagram API error: ${esc(json.error.message)}\nTheir page: ${profile}`;
+    const json = await (await fetch(api)).json();
+    if (json.error) return `Instagram API error: ${esc(json.error.message)}\nTheir page: ${profile}`;
     const media = json.business_discovery?.media?.data || [];
     const reel = media.find((m) => m.media_product_type === "REELS") || media[0];
     if (!reel) return `No posts found.\nTheir page: ${profile}`;
     const date = (reel.timestamp || "").slice(0, 10);
     const caption = (reel.caption || "").split("\n")[0].slice(0, 150);
-    return `⭐ <b>${user}</b> — latest reel (${date})\n${reel.permalink}\n\n${esc(caption)}`;
-  } catch (e) {
-    return `⚠️ Couldn't reach Instagram right now.\nTheir page: ${profile}`;
+    return `<b>Wants and Needs</b> | latest reel (${date})\n${reel.permalink}\n\n${esc(caption)}`;
+  } catch {
+    return `Couldn't reach Instagram right now.\nTheir page: ${profile}`;
   }
 }
 
