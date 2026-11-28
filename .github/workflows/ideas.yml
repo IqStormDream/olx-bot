@@ -1,0 +1,38 @@
+name: Daily content ideas
+
+on:
+  schedule:
+    - cron: "17 3 * * *"   # 08:17 Tashkent time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: olx-bot
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install requests
+
+      - name: Send ideas
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: python content_bot.py
+
+      - name: Save state
+        run: |
+          git config user.name "olx-bot"
+          git config user.email "olx-bot@users.noreply.github.com"
+          git add ideas_state.json
+          git diff --cached --quiet || (git commit -m "update used ideas" && git pull --rebase -X theirs origin main && git push)
