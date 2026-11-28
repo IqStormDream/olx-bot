@@ -12,6 +12,16 @@ const GYM_MENU = [
   [["Fix a mistake", "g_fix"]],
 ];
 
+// Your history from before this bot, added once the first time you use it.
+const HISTORY = {
+  sessions: 79, // gym sessions in the 7 months before the bot
+  months: 7,
+  prs: { bench: { kg: 85, reps: 1, date: "before the bot" } },
+};
+
+// Different ways of writing the same exercise.
+const ALIASES = { "bench press": "bench", "bp": "bench", "squats": "squat", "back squat": "squat", "deadlifts": "deadlift", "dl": "deadlift" };
+
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export default {
@@ -114,6 +124,7 @@ function today() {
 }
 
 function prettyDate(d) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
   return `${parseInt(d.slice(8), 10)} ${MONTHS[parseInt(d.slice(5, 7), 10) - 1].slice(0, 3)}`;
 }
 
@@ -128,13 +139,21 @@ async function rememberChat(env, chatId) {
     chats.push(chatId);
     await env.GYM.put("chats", JSON.stringify(chats));
   }
+  if (!(await env.GYM.get(`${chatId}:seeded`))) {
+    const prs = await getJSON(env, `${chatId}:prs`, {});
+    for (const [name, pr] of Object.entries(HISTORY.prs)) if (!prs[name]) prs[name] = pr;
+    await env.GYM.put(`${chatId}:prs`, JSON.stringify(prs));
+    await env.GYM.put(`${chatId}:prev`, String(HISTORY.sessions));
+    await env.GYM.put(`${chatId}:seeded`, "1");
+  }
 }
 
 // "bench 80 5", "squat 100x5", "Bench Press 62.5 kg 8"
 function parseLift(text) {
   const m = text.trim().match(/^([a-zA-ZЀ-ӿ' ]+?)\s+(\d+(?:[.,]\d+)?)\s*(?:kg)?\s*(?:x|\*|\s)\s*(\d+)$/i);
   if (!m) return null;
-  return { name: m[1].trim().toLowerCase().replace(/\s+/g, " "), kg: parseFloat(m[2].replace(",", ".")), reps: parseInt(m[3], 10) };
+  const name = m[1].trim().toLowerCase().replace(/\s+/g, " ");
+  return { name: ALIASES[name] || name, kg: parseFloat(m[2].replace(",", ".")), reps: parseInt(m[3], 10) };
 }
 
 async function markDay(env, chatId, kind) {
@@ -235,7 +254,7 @@ async function undoLift(env, chatId) {
   if (!last) return "No lifts to remove.";
   await env.GYM.put(`${chatId}:lifts`, JSON.stringify(lifts));
   // rebuild PRs from the remaining log
-  const prs = {};
+  const prs = JSON.parse(JSON.stringify(HISTORY.prs));
   for (const l of lifts) {
     const p = prs[l.name];
     if (!p || l.kg > p.kg || (l.kg === p.kg && l.reps > p.reps)) prs[l.name] = { kg: l.kg, reps: l.reps, date: l.date };
@@ -256,7 +275,8 @@ async function sendCalendar(env, chatId, ym) {
   const s = stats(days);
   let caption = `<b>${MONTHS[m - 1]} ${y}</b>: ${plural(attended.length, "session")}`;
   if (ym === today().slice(0, 7)) caption += `\nThis week: ${s.thisWeek.length}. Weekly streak: ${plural(s.streak, "week")}.`;
-  caption += `\nTotal all time: ${s.gymDays.length}.`;
+  const before = parseInt((await env.GYM.get(`${chatId}:prev`)) || "0", 10);
+  caption += `\nTotal all time: ${s.gymDays.length + before}` + (before ? ` (${before} before the bot, ${s.gymDays.length} since).` : ".");
 
   const prev = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
