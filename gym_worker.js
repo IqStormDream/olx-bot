@@ -562,15 +562,28 @@ async function sendCalendar(env, chatId, ym) {
   nav.push([["Menu", "g_menu"]]);
 
   let png = null;
-  if (env.CF_ACCOUNT_ID && env.CF_API_TOKEN) {
+  const designed = env.CF_ACCOUNT_ID && env.CF_API_TOKEN;
+  if (designed) {
     await tg(env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
-    const art = s.art === "default" ? DEFAULT_ART : s.art ? await telegramImageDataUrl(env, s.art) : null;
+    const artKey = s.art === "default" ? DEFAULT_ART : s.art;
     const html = calendarHTML({
       year: y, month: m, monthDays, settings: s, sessions,
       todayNum: isNow ? +today().slice(8) : 0,
-      total: st.gymDays.length + before, streak: st.streak, art,
+      total: st.gymDays.length + before, streak: st.streak, art: "__ART__",
     });
-    png = await screenshot(env, html);
+    // Same data = same picture, so reuse it instead of drawing again.
+    const cacheKey = `img:${await sha256(html + "|" + (artKey || ""))}`;
+    const cached = await env.GYM.get(cacheKey, "arrayBuffer");
+    if (cached) {
+      png = new Uint8Array(cached);
+    } else {
+      const art = s.art === "default" ? DEFAULT_ART : s.art ? await telegramImageDataUrl(env, s.art) : null;
+      png = await screenshot(env, html.replace("__ART__", art || ""));
+      if (png) await env.GYM.put(cacheKey, png, { expirationTtl: 60 * 60 * 24 * 30 });
+    }
+    if (!png) {
+      return send(env, chatId, caption + "\n\nCouldn't draw the picture right now (Cloudflare's free limit). Try again in a minute.", { reply_markup: keyboard(nav) });
+    }
   }
   if (!png) {
     const gym = new Set(Object.keys(monthDays).filter((d) => monthDays[d].type === "gym").map(Number));
@@ -589,7 +602,7 @@ async function sendCalendar(env, chatId, ym) {
 }
 
 async function screenshot(env, html) {
-  for (const path of ["browser-run", "browser-rendering"]) {
+  for (const path of ["browser-run", "browser-rendering", "browser-run"]) {
     try {
       const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/${path}/screenshot`, {
         method: "POST",
@@ -603,6 +616,7 @@ async function screenshot(env, html) {
       const type = res.headers.get("content-type") || "";
       if (res.ok && type.startsWith("image/")) return new Uint8Array(await res.arrayBuffer());
       console.log("screenshot failed", path, res.status, (await res.text()).slice(0, 300));
+      if (res.status === 429) await new Promise((r) => setTimeout(r, 10000)); // free plan: wait and retry
     } catch (e) {
       console.log("screenshot error", path, e && e.message);
     }
@@ -909,6 +923,11 @@ async function tg(env, method, body) {
     body: JSON.stringify(body),
   });
   return res.json();
+}
+
+async function sha256(text) {
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
 }
 
 async function webhookSecret(token) {
