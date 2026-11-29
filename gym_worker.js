@@ -34,7 +34,15 @@ const DEFAULTS = {
   art: "default",
   notes: {},
   places: [],
+  gymDays: [0, 1, 2, 3, 4, 5, 6], // 0 = Sunday ... 6 = Saturday
 };
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function isGymDay(s) {
+  const wd = new Date(Date.now() + 5 * 3600 * 1000).getUTCDay();
+  return (s.gymDays || DEFAULTS.gymDays).includes(wd);
+}
 
 // The character from your design. Replace it any time with Settings > Side picture.
 const DEFAULT_ART = "https://raw.githubusercontent.com/IqStormDream/olx-bot/main/gym_art.jpg";
@@ -111,6 +119,7 @@ export default {
     for (const chatId of chats) {
       const days = await getJSON(env, `${chatId}:days`, {});
       if (days[today()]) continue;
+      if (!isGymDay(await getSettings(env, chatId))) continue;
       await tg(env, "sendMessage", {
         chat_id: chatId,
         text: "Did you train today?",
@@ -630,17 +639,25 @@ async function settingsAction(env, chatId, msgId, data) {
     if (data.startsWith("nt_")) {
       const k = data.slice(3);
       if (["morning", "nudges", "weekly"].includes(k)) s[k] = s[k] === false;
+      if (/^d\d$/.test(k)) {
+        const wd = +k[1];
+        s.gymDays = s.gymDays.includes(wd) ? s.gymDays.filter((x) => x !== wd) : [...s.gymDays, wd].sort();
+      }
       await saveSettings(env, chatId, s);
     }
     const on = (k) => (s[k] === false ? "Off" : "On");
+    const order = [1, 2, 3, 4, 5, 6, 0];
+    const dayBtn = (wd) => [`${s.gymDays.includes(wd) ? "✓ " : ""}${WEEKDAYS[wd]}`, `nt_d${wd}`];
     const kb = keyboard([
+      order.slice(0, 4).map(dayBtn),
+      order.slice(4).map(dayBtn),
       [[`8:00 what to train: ${on("morning")}`, "nt_morning"]],
       [[`Friend nudges: ${on("nudges")}`, "nt_nudges"]],
       [[`Sunday report: ${on("weekly")}`, "nt_weekly"]],
       [["Back", "g_settings"]],
     ]);
     if (data.startsWith("nt_")) return tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: kb });
-    return send(env, chatId, "Tap to turn each message on or off.\nThe 21:00 gym check always runs.", { reply_markup: kb });
+    return send(env, chatId, "<b>Gym days</b> (top two rows): the 8:00 suggestion and the 21:00 check only come on these days. Tap a day to switch it.\n\nBelow: turn each message on or off. The Sunday report comes every Sunday.", { reply_markup: kb });
   }
   if (data === "s_auto") {
     if (!s.places.length) return send(env, chatId, "Add your gym first in Settings > Places, then come back here.", { reply_markup: keyboard([[["Places", "s_places"]], [["Back", "g_settings"]]]) });
@@ -1302,7 +1319,7 @@ async function morning(env, chatId) {
       await send(env, chatId, `<b>${MONTHS[+prevYm.slice(5) - 1]} champion: ${esc(board[0].name)}</b> with ${plural(board[0].sessions, "workout")}.\n\n` + boardText(board, chatId));
     }
   }
-  if (s.morning === false) return;
+  if (s.morning === false || !isGymDay(s)) return;
   return send(env, chatId, await whatToTrain(env, chatId), { reply_markup: keyboard([[["Trained today", "g_today"], ["Menu", "g_menu"]]]) });
 }
 
