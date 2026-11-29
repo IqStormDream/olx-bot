@@ -9,7 +9,7 @@
 //   Bindings (KV namespace):
 //     LIFE -> create new namespace "life"
 //     GYM  -> your existing "gym" namespace (optional: fills in the gym habit automatically)
-//   Trigger events (Cron): "0 3 * * *" (08:00 Tashkent) and "0 17 * * *" (22:00 Tashkent)
+//   Trigger events (Cron): "*/5 * * * *" (every 5 minutes: reminders, plus the 08:00 plan and 22:00 check-in)
 // Then open https://<this-worker>.workers.dev/setup once.
 
 const REPO = "https://raw.githubusercontent.com/IqStormDream/olx-bot/main";
@@ -54,10 +54,16 @@ export default {
 
   async scheduled(event, env, ctx) {
     const chats = JSON.parse((await env.LIFE.get("chats")) || "[]");
+    const at = new Date(event.scheduledTime || Date.now());
+    const hm = at.getUTCHours() * 60 + at.getUTCMinutes();
+    // old setup used two crons; new setup uses one "*/5 * * * *" and checks the time here
+    const isMorning = event.cron === "0 3 * * *" || (event.cron !== "0 17 * * *" && hm === 3 * 60);
+    const isEvening = event.cron === "0 17 * * *" || (event.cron !== "0 3 * * *" && hm === 17 * 60);
     for (const chatId of chats) {
       try {
-        if (event.cron === "0 3 * * *") await morning(env, chatId);
-        else await sendCheckin(env, chatId, true);
+        if (isMorning) await morning(env, chatId);
+        if (isEvening) await sendCheckin(env, chatId, true);
+        await dueReminders(env, chatId);
       } catch (e) {
         console.log("cron", e && e.stack);
       }
@@ -107,6 +113,11 @@ async function handle(update, env) {
   if (data === "m_addtask") return ask(env, chatId, "task", "Send the task, for example <code>Film the office text video</code>.");
   if (data === "m_tasks") return showTasks(env, chatId);
   if (data.startsWith("t_")) return taskDone(env, chatId, msgId, data.slice(2));
+  if (data.startsWith("td_")) return setDue(env, chatId, msgId, data.slice(3));
+  if (data.startsWith("tp_")) return pickDay(env, chatId, msgId, data.slice(3));
+  if (data.startsWith("tr_")) return setRemind(env, chatId, msgId, data.slice(3));
+  if (data.startsWith("rs_")) return snooze(env, chatId, msgId, data.slice(3));
+  if (data.startsWith("tx_")) return taskDone(env, chatId, msgId, data.slice(3), true);
   if (data === "m_ideas") return showIdeas(env, chatId);
   if (data.startsWith("id_del_")) return ideaDelete(env, chatId, data.slice(7));
   if (data === "m_words") return send(env, chatId, await wordsText(env, chatId, today()), { reply_markup: kb([[["Quiz me", "q_start"], ["Menu", "m_menu"]]]) });
@@ -197,11 +208,11 @@ async function morning(env, chatId) {
 
 async function todayText(env, chatId, isMorning = false) {
   const d = today();
-  const tasks = (await getJSON(env, `${chatId}:tasks`, [])).filter((t) => !t.done);
+  const tasks = sortTasks((await getJSON(env, `${chatId}:tasks`, [])).filter((t) => !t.done));
   const lines = [isMorning ? `<b>Good morning, Perfecto.</b> ${pretty(d)}` : `<b>Today</b>, ${pretty(d)}`];
 
   lines.push("", "<b>Top 3 priorities</b>");
-  if (tasks.length) tasks.slice(0, 3).forEach((t, i) => lines.push(`${i + 1}. ${esc(t.text)}`));
+  if (tasks.length) tasks.slice(0, 3).forEach((t, i) => lines.push(`${i + 1}. ${esc(t.text)}${t.due ? ` (${dueLabel(t)})` : ""}`));
   else lines.push("No tasks yet. Send me one any time.");
   if (tasks.length > 3) lines.push(`(+${tasks.length - 3} more in My tasks)`);
 
@@ -389,23 +400,179 @@ async function fileNote(env, chatId, data) {
   return showMenu(env, chatId, `Idea saved (${ideas.length} in your list). It will show up in your morning plan.`);
 }
 
-async function addTask(env, chatId, text) {
+// ---------- deadlines and reminders ----------
+
+const WD_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const WD_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function nowTashkentMinutes() {
+  const d = new Date(Date.now() + 5 * 3600 * 1000);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
+}
+
+// "call supplier tomorrow 15:00" -> { text: "call supplier", due: "2026-11-30", time: "1500" }
+function parseWhen(raw) {
+  let text = " " + raw + " ";
+  let due = null, time = null;
+  const t = today();
+  const tryRm = (re, fn) => { const m = text.match(re); if (m) { fn(m); text = text.replace(m[0], " "); } };
+  tryRm(/\s(?:at\s)?(\d{1,2})[:.](\d{2})(?=\s)/i, (m) => { if (+m[1] < 24 && +m[2] < 60) time = `${m[1].padStart(2, "0")}${m[2]}`; });
+  if (!time) tryRm(/\sat\s(\d{1,2})(?=\s)/i, (m) => { if (+m[1] < 24) time = `${m[1].padStart(2, "0")}00`; });
+  tryRm(/\s(today|bugun|сегодня)(?=\s)/i, () => (due = t));
+  tryRm(/\s(tomorrow|ertaga|завтра)(?=\s)/i, () => (due = addDays(t, 1)));
+  tryRm(new RegExp(`\\s(?:on\\s)?(${WD_NAMES.join("|")})(?=\\s)`, "i"), (m) => {
+    const target = WD_NAMES.indexOf(m[1].toLowerCase());
+    const cur = new Date(Date.parse(t)).getUTCDay();
+    due = addDays(t, ((target - cur + 7) % 7) || 7);
+  });
+  tryRm(/\s(\d{1,2})[./](\d{1,2})(?=\s)/, (m) => {
+    const y = +t.slice(0, 4);
+    let d = `${y}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+    if (d < t) d = `${y + 1}${d.slice(4)}`;
+    if (!isNaN(Date.parse(d))) due = d;
+  });
+  if (time && !due) {
+    const mins = +time.slice(0, 2) * 60 + +time.slice(2);
+    due = mins > nowTashkentMinutes() ? t : addDays(t, 1);
+  }
+  return { text: text.replace(/\s+/g, " ").trim() || raw.trim(), due, time };
+}
+
+function remindTs(due, time) {
+  // Tashkent local time -> UTC timestamp
+  return Date.parse(`${due}T${time.slice(0, 2)}:${time.slice(2)}:00Z`) - 5 * 3600 * 1000;
+}
+
+function dueLabel(t) {
+  if (!t.due) return "";
+  const td = today();
+  const day = t.due === td ? "today" : t.due === addDays(td, 1) ? "tomorrow" : `${WD_SHORT[new Date(Date.parse(t.due)).getUTCDay()]} ${pretty(t.due)}`;
+  const late = t.due < td ? "overdue, was " : "";
+  return `${late}${day}${t.time ? ` ${t.time.slice(0, 2)}:${t.time.slice(2)}` : ""}`;
+}
+
+function sortTasks(tasks) {
+  return tasks.slice().sort((a, b) => (a.due || "9999") .localeCompare(b.due || "9999") || (a.time || "9999").localeCompare(b.time || "9999") || a.id.localeCompare(b.id));
+}
+
+async function addTask(env, chatId, raw) {
+  const { text, due, time } = parseWhen(raw.slice(0, 200));
   const tasks = await getJSON(env, `${chatId}:tasks`, []);
-  tasks.push({ id: Date.now().toString(36), text: text.slice(0, 200), done: false, created: today() });
+  const task = { id: Date.now().toString(36), text, done: false, created: today(), due, time, remindAt: due && time ? remindTs(due, time) : null };
+  tasks.push(task);
   await putJSON(env, `${chatId}:tasks`, tasks);
-  const open = tasks.filter((t) => !t.done).length;
-  return showMenu(env, chatId, `Task added. You have ${open} open.`);
+  if (due && time) {
+    return showMenu(env, chatId, `Task added: <b>${esc(text)}</b>\nDue ${dueLabel(task)}. I'll remind you then.`);
+  }
+  if (due) return askRemind(env, chatId, task, `Task added: <b>${esc(text)}</b>, due ${dueLabel(task)}.\nRemind you at what time?`);
+  return send(env, chatId, `Task added: <b>${esc(text)}</b>\nWhen is it due?\n(Tip: next time just write it, like "call supplier tomorrow 15:00".)`, {
+    reply_markup: kb([
+      [["Today", `td_${task.id}_${today()}`], ["Tomorrow", `td_${task.id}_${addDays(today(), 1)}`]],
+      [["Pick a day", `tp_${task.id}`], ["No deadline", `td_${task.id}_none`]],
+    ]),
+  });
+}
+
+async function updateTask(env, chatId, id, fn) {
+  const tasks = await getJSON(env, `${chatId}:tasks`, []);
+  const t = tasks.find((x) => x.id === id);
+  if (t) { fn(t); await putJSON(env, `${chatId}:tasks`, tasks); }
+  return t;
+}
+
+async function setDue(env, chatId, msgId, arg) {
+  const [id, d] = arg.split("_");
+  await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+  const t = await updateTask(env, chatId, id, (x) => { x.due = d === "none" ? null : d; x.time = null; x.remindAt = null; });
+  if (!t) return showMenu(env, chatId);
+  if (!t.due) return showMenu(env, chatId, `Saved without a deadline.`);
+  return askRemind(env, chatId, t, `Due ${dueLabel(t)}. Remind you at what time?`);
+}
+
+function pickDay(env, chatId, msgId, id) {
+  const days = Array.from({ length: 8 }, (_, i) => addDays(today(), i + 2));
+  const rows = [];
+  for (let i = 0; i < days.length; i += 4) rows.push(days.slice(i, i + 4).map((d) => [`${WD_SHORT[new Date(Date.parse(d)).getUTCDay()]} ${+d.slice(8)}`, `td_${id}_${d}`]));
+  return tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: kb(rows) });
+}
+
+function askRemind(env, chatId, t, text) {
+  const now = nowTashkentMinutes();
+  const opts = ["0900", "1200", "1500", "1800", "2100"].filter((x) => t.due !== today() || +x.slice(0, 2) * 60 > now);
+  const rows = [];
+  for (let i = 0; i < opts.length; i += 3) rows.push(opts.slice(i, i + 3).map((x) => [`${x.slice(0, 2)}:00`, `tr_${t.id}_${x}`]));
+  rows.push([["Other time", `tr_${t.id}_ask`], ["No reminder", `tr_${t.id}_none`]]);
+  return send(env, chatId, text, { reply_markup: kb(rows) });
+}
+
+async function setRemind(env, chatId, msgId, arg) {
+  const [id, x] = arg.split("_");
+  await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+  if (x === "ask") {
+    await env.LIFE.put(`${chatId}:awaiting`, `time:${id}`);
+    return send(env, chatId, "Send the time, like <code>16:45</code>. Or send /cancel.");
+  }
+  if (x === "none") return showMenu(env, chatId, "Saved. No reminder, it'll show in your morning plan.");
+  return applyRemind(env, chatId, id, x);
+}
+
+async function applyRemind(env, chatId, id, hhmm) {
+  const t = await updateTask(env, chatId, id, (x) => {
+    if (!x.due) x.due = today();
+    x.time = hhmm;
+    x.remindAt = remindTs(x.due, hhmm);
+    x.reminded = false;
+  });
+  if (!t) return showMenu(env, chatId);
+  const past = t.remindAt < Date.now();
+  if (past) await updateTask(env, chatId, id, (x) => { x.reminded = true; });
+  return showMenu(env, chatId, past ? `That time already passed today, so it's saved for ${dueLabel(t)} without a reminder. Change it from My tasks if needed.` : `I'll remind you ${dueLabel(t)}.`);
+}
+
+async function dueReminders(env, chatId) {
+  const tasks = await getJSON(env, `${chatId}:tasks`, []);
+  const now = Date.now();
+  let changed = false;
+  for (const t of tasks) {
+    if (t.done || !t.remindAt || t.reminded || t.remindAt > now) continue;
+    if (now - t.remindAt > 6 * 3600 * 1000) { t.reminded = true; changed = true; continue; } // too old, skip quietly
+    t.reminded = true;
+    changed = true;
+    await send(env, chatId, `<b>Reminder:</b> ${esc(t.text)}`, {
+      reply_markup: kb([[["Done", `tx_${t.id}`], ["In 1 hour", `rs_${t.id}_1h`], ["Tomorrow", `rs_${t.id}_tm`]]]),
+    });
+  }
+  if (changed) await putJSON(env, `${chatId}:tasks`, tasks);
+}
+
+async function snooze(env, chatId, msgId, arg) {
+  const [id, how] = arg.split("_");
+  await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+  const t = await updateTask(env, chatId, id, (x) => {
+    if (how === "1h") {
+      x.remindAt = Date.now() + 3600 * 1000;
+      const local = new Date(x.remindAt + 5 * 3600 * 1000).toISOString();
+      x.due = local.slice(0, 10);
+      x.time = local.slice(11, 13) + local.slice(14, 16);
+    } else {
+      x.due = addDays(today(), 1);
+      x.time = x.time || "0900";
+      x.remindAt = remindTs(x.due, x.time);
+    }
+    x.reminded = false;
+  });
+  return send(env, chatId, t ? `Okay, I'll remind you ${dueLabel(t)}.` : "Task not found.");
 }
 
 async function showTasks(env, chatId) {
-  const tasks = (await getJSON(env, `${chatId}:tasks`, [])).filter((t) => !t.done);
+  const tasks = sortTasks((await getJSON(env, `${chatId}:tasks`, [])).filter((t) => !t.done));
   if (!tasks.length) return send(env, chatId, "No open tasks. Send me one any time.", { reply_markup: kb([[["Add task", "m_addtask"], ["Menu", "m_menu"]]]) });
-  const rows = tasks.slice(0, 15).map((t, i) => [[`○ ${i < 3 ? "★ " : ""}${t.text}`.slice(0, 60), `t_${t.id}`]]);
+  const rows = tasks.slice(0, 15).map((t, i) => [[`○ ${i < 3 ? "★ " : ""}${t.text}${t.due ? ` (${dueLabel(t)})` : ""}`.slice(0, 64), `t_${t.id}`]]);
   rows.push([["Add task", "m_addtask"], ["Menu", "m_menu"]]);
   return send(env, chatId, "<b>Open tasks</b>\nThe first 3 (★) are your priorities. Tap a task when it's done.", { reply_markup: kb(rows) });
 }
 
-async function taskDone(env, chatId, msgId, id) {
+async function taskDone(env, chatId, msgId, id, fromReminder = false) {
   const tasks = await getJSON(env, `${chatId}:tasks`, []);
   const t = tasks.find((x) => x.id === id);
   if (t) { t.done = true; t.doneAt = today(); }
@@ -413,6 +580,7 @@ async function taskDone(env, chatId, msgId, id) {
   const cutoff = today(-60);
   await putJSON(env, `${chatId}:tasks`, tasks.filter((x) => !x.done || x.doneAt >= cutoff));
   await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+  if (fromReminder) return send(env, chatId, t ? `Done: ${esc(t.text)}` : "Already done.");
   await send(env, chatId, t ? `Done: ${esc(t.text)}` : "Already done.");
   return showTasks(env, chatId);
 }
@@ -443,6 +611,14 @@ async function answer(env, chatId, what, text) {
   await env.LIFE.delete(`${chatId}:awaiting`);
   if (!text) return showMenu(env, chatId);
   if (what === "task") return addTask(env, chatId, text);
+  if (what.startsWith("time:")) {
+    const m = text.match(/^(\d{1,2})(?:[:.](\d{2}))?$/);
+    if (!m || +m[1] > 23 || +(m[2] || 0) > 59) {
+      await env.LIFE.put(`${chatId}:awaiting`, what);
+      return send(env, chatId, "Send a time like <code>15:30</code>, or /cancel.");
+    }
+    return applyRemind(env, chatId, what.slice(5), `${m[1].padStart(2, "0")}${(m[2] || "00")}`);
+  }
   if (what === "habit") {
     const habits = await getHabits(env, chatId);
     habits.push({ id: `c${Date.now().toString(36)}`, name: text.slice(0, 30) });
