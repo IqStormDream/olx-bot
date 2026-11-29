@@ -272,7 +272,7 @@ async function startPicker(env, chatId, date) {
   await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
   const s = await getSettings(env, chatId);
   const label = date === today() ? "today" : `on ${prettyDate(date)}`;
-  return send(env, chatId, `What did you train ${label}? Tap all that apply, then Done.`, { reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
+  return send(env, chatId, `What did you train ${label}? Pick up to 3, then Done.`, { reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
 }
 
 function pickerKeyboard(muscles, chosen) {
@@ -297,6 +297,9 @@ async function togglePicker(env, chatId, msgId, arg) {
   }
 
   const m = s.muscles[parseInt(arg, 10)];
+  if (m && !pending.muscles.includes(m) && pending.muscles.length >= 3) {
+    return send(env, chatId, "You can pick up to 3 muscle groups per day. Untick one first.");
+  }
   if (m) pending.muscles = pending.muscles.includes(m) ? pending.muscles.filter((x) => x !== m) : [...pending.muscles, m];
   await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
   return tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
@@ -891,7 +894,8 @@ function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum,
     let inner = `<div class="num">${d}</div>`;
     if (info?.type === "gym") {
       const ms = (info.muscles || []).slice(0, 3);
-      inner += `<div class="mark">${check}${ms.length ? `<div class="mus"><b>${esc(ms[0])}</b>${ms.slice(1).map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : `<div class="mus"><span>Workout</span></div>`}</div>`;
+      const rest = ms.slice(1).map(esc).join(" · ");
+      inner += `<div class="mark">${check}${ms.length ? `<div class="mus"><b>${esc(ms[0])}</b>${rest ? `<span>${rest}</span>` : ""}</div>` : `<div class="mus"><span>Workout</span></div>`}</div>`;
     } else if (info?.type === "rest") {
       inner += `<div class="mark rest">REST</div>`;
     }
@@ -950,9 +954,10 @@ body{width:1536px;height:1024px;overflow:hidden;background:#060608;color:#e8e8ee
 .num{font-size:22px;font-weight:600;color:#e4e4ec}
 .mark{position:absolute;left:0;right:0;top:${rows > 5 ? 26 : 34}px;display:flex;flex-direction:column;align-items:center}
 .chk{width:${rows > 5 ? 26 : 30}px;height:${rows > 5 ? 26 : 30}px}
-.mus{text-align:center;line-height:1.05;margin-top:3px}
+.mus{text-align:center;line-height:1.05;margin-top:3px;max-width:100%;padding:0 4px}
+.mus b,.mus span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mus b{display:block;font-size:${rows > 5 ? 16 : 18}px;font-weight:700;color:#f2f2f6}
-.mus span{display:block;font-size:${rows > 5 ? 15 : 17}px;font-weight:500;color:#a8a8b4}
+.mus span{display:block;font-size:${rows > 5 ? 13 : 15}px;font-weight:500;color:#a8a8b4}
 .mark.rest{top:44px;font-size:15px;letter-spacing:3px;color:#7d7d8a;font-weight:700}
 .split{left:1228px;top:294px;width:280px;height:406px}
 .bodies{display:flex;justify-content:center;gap:6px;padding:14px 10px 4px}
