@@ -1,28 +1,60 @@
 // Perfecto Gym: Telegram gym log bot on a free Cloudflare Worker.
+//
 // Setup in Cloudflare (this worker > Settings):
-//   Variables and Secrets: BOT_TOKEN (secret) = token of the gym bot from @BotFather
+//   Variables and Secrets:
+//     BOT_TOKEN     (secret) token of the gym bot from @BotFather
+//     CF_ACCOUNT_ID (text)   your Cloudflare account ID   (for the designed calendar picture)
+//     CF_API_TOKEN  (secret) API token with "Browser Run - Edit" permission (same)
 //   Bindings: KV namespace, variable name GYM
 //   Trigger events: Cron "0 16 * * *"  (21:00 Tashkent evening check)
 // Then open https://<this-worker>.workers.dev/setup once.
-
-const GYM_MENU = [
-  [["Trained today", "g_today"]],
-  [["Log a lift", "g_lift"]],
-  [["This month", "g_month"], ["My PRs", "g_prs"]],
-  [["Fix a mistake", "g_fix"]],
-];
+//
+// Everything you can change lives in Settings inside the bot. Without CF_ACCOUNT_ID /
+// CF_API_TOKEN the bot falls back to a simple calendar picture.
 
 // Your history from before this bot, added once the first time you use it.
 const HISTORY = {
-  sessions: 79, // gym sessions in the 7 months before the bot
-  months: 7,
+  sessions: 79,
   prs: { bench: { kg: 85, reps: 1, date: "before the bot" } },
 };
 
-// Different ways of writing the same exercise.
+const DEFAULTS = {
+  goal: 12,
+  title: "GYM LOG",
+  tagline: "DISCIPLINE  •  CONSISTENCY  •  RESULTS",
+  motto: "NO EXCUSES.\nJUST PROGRESS.",
+  accent: "#7c5cff",
+  muscles: ["Chest", "Back", "Legs", "Shoulders", "Biceps", "Triceps", "Traps", "Abs"],
+  goals: [
+    { text: "Hit 12 workouts", done: false },
+    { text: "Build more muscle", done: false },
+    { text: "Get visible abs", done: false },
+    { text: "Increase bench to 100 kg", done: false },
+  ],
+  art: null,
+  notes: {},
+};
+
+const COLORS = [["Purple", "#7c5cff"], ["Blue", "#3b82f6"], ["Red", "#ef4444"], ["Green", "#22c55e"], ["Gold", "#eab308"], ["Silver", "#cbd5e1"]];
+
 const ALIASES = { "bench press": "bench", "bp": "bench", "squats": "squat", "back squat": "squat", "deadlifts": "deadlift", "dl": "deadlift" };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+const GYM_MENU = [
+  [["Trained today", "g_today"]],
+  [["Log a lift", "g_lift"], ["Add a missed day", "g_missed"]],
+  [["This month", "g_month"], ["My PRs", "g_prs"]],
+  [["Fix a mistake", "g_fix"], ["Settings", "g_settings"]],
+];
+
+const SETTINGS_MENU = [
+  [["Monthly goal", "s_goal"], ["Goals list", "s_goals"]],
+  [["Muscle groups", "s_muscles"], ["Notes", "s_note"]],
+  [["Title and motto", "s_text"], ["Color", "s_color"]],
+  [["Side picture", "s_art"]],
+  [["Back", "g_menu"]],
+];
 
 export default {
   async fetch(request, env, ctx) {
@@ -43,7 +75,7 @@ export default {
         return new Response("forbidden", { status: 403 });
       }
       const update = await request.json();
-      ctx.waitUntil(handle(update, env).catch((e) => console.log("error", e)));
+      ctx.waitUntil(handle(update, env).catch((e) => console.log("error", e && e.stack)));
       return new Response("ok");
     }
 
@@ -66,6 +98,8 @@ export default {
   },
 };
 
+// ---------- routing ----------
+
 async function handle(update, env) {
   if (!env.GYM) {
     const chatId = update.message?.chat.id || update.callback_query?.message.chat.id;
@@ -74,9 +108,19 @@ async function handle(update, env) {
   }
 
   if (update.message) {
-    const chatId = update.message.chat.id;
+    const msg = update.message;
+    const chatId = msg.chat.id;
     await rememberChat(env, chatId);
-    const lift = parseLift(update.message.text || "");
+    const text = (msg.text || "").trim();
+
+    if (text.startsWith("/")) {
+      await env.GYM.delete(`${chatId}:awaiting`);
+      return showMenu(env, chatId);
+    }
+    const awaiting = await env.GYM.get(`${chatId}:awaiting`);
+    if (awaiting) return handleAnswer(env, chatId, awaiting, msg);
+
+    const lift = parseLift(text);
     if (lift) await send(env, chatId, await logLift(env, chatId, lift));
     return showMenu(env, chatId);
   }
@@ -84,11 +128,16 @@ async function handle(update, env) {
   const cq = update.callback_query;
   if (!cq) return;
   const chatId = cq.message.chat.id;
+  const msgId = cq.message.message_id;
   const data = cq.data;
   await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
   await rememberChat(env, chatId);
 
   if (data === "g_menu") return showMenu(env, chatId);
+  if (data === "g_today") return startPicker(env, chatId, today());
+  if (data === "g_missed") return showMissed(env, chatId);
+  if (data.startsWith("md_")) return startPicker(env, chatId, data.slice(3));
+  if (data.startsWith("mt_")) return togglePicker(env, chatId, msgId, data.slice(3));
   if (data === "g_month") return sendCalendar(env, chatId, today().slice(0, 7));
   if (data.startsWith("cal_")) return sendCalendar(env, chatId, data.slice(4));
   if (data === "g_fix") return showFixMenu(env, chatId);
@@ -99,6 +148,9 @@ async function handle(update, env) {
   if (data === "g_undolift") {
     await send(env, chatId, await undoLift(env, chatId));
     return showMenu(env, chatId);
+  }
+  if (data === "g_settings" || /^(s|gt|ga|gr|gd|mr|ma|sc|ar|nc|tx)_/.test(data)) {
+    return settingsAction(env, chatId, msgId, data);
   }
 
   await send(env, chatId, await gymAction(env, chatId, data));
@@ -133,6 +185,21 @@ async function getJSON(env, key, fallback) {
   return v ? JSON.parse(v) : fallback;
 }
 
+async function getSettings(env, chatId) {
+  const s = await getJSON(env, `${chatId}:settings`, {});
+  return JSON.parse(JSON.stringify({ ...DEFAULTS, ...s }));
+}
+
+async function saveSettings(env, chatId, s) {
+  await env.GYM.put(`${chatId}:settings`, JSON.stringify(s));
+}
+
+// Old entries were "gym"/"rest" strings; new ones are { type, muscles }.
+function dayInfo(v) {
+  if (!v) return null;
+  return typeof v === "string" ? { type: v, muscles: [] } : v;
+}
+
 async function rememberChat(env, chatId) {
   const chats = JSON.parse((await env.GYM.get("chats")) || "[]");
   if (!chats.includes(chatId)) {
@@ -156,16 +223,17 @@ function parseLift(text) {
   return { name: ALIASES[name] || name, kg: parseFloat(m[2].replace(",", ".")), reps: parseInt(m[3], 10) };
 }
 
-async function markDay(env, chatId, kind) {
+async function setDay(env, chatId, date, info) {
   const days = await getJSON(env, `${chatId}:days`, {});
-  if (days[today()] !== "gym") days[today()] = kind;
+  const old = dayInfo(days[date]);
+  if (info.type === "gym" || !old || old.type !== "gym") days[date] = info;
   await env.GYM.put(`${chatId}:days`, JSON.stringify(days));
   return days;
 }
 
 function stats(days) {
   const t = today();
-  const gymDays = Object.keys(days).filter((d) => days[d] === "gym").sort();
+  const gymDays = Object.keys(days).filter((d) => dayInfo(days[d]).type === "gym").sort();
   const thisMonth = gymDays.filter((d) => d.startsWith(t.slice(0, 7)));
   const weekAgo = new Date(Date.parse(t) - 6 * 86400000).toISOString().slice(0, 10);
   const thisWeek = gymDays.filter((d) => d >= weekAgo);
@@ -183,13 +251,68 @@ function plural(n, word) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-async function gymAction(env, chatId, action) {
-  if (action === "g_today") {
-    const s = stats(await markDay(env, chatId, "gym"));
-    return `Logged today (${prettyDate(today())}) as a gym day.\nThis week: ${plural(s.thisWeek.length, "session")}. This month: ${plural(s.thisMonth.length, "session")}.\nWeekly streak: ${plural(s.streak, "week")} in a row.`;
+// ---------- logging a day with muscle groups ----------
+
+async function startPicker(env, chatId, date) {
+  const days = await getJSON(env, `${chatId}:days`, {});
+  const existing = dayInfo(days[date]);
+  const pending = { date, muscles: existing?.type === "gym" ? existing.muscles || [] : [] };
+  await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
+  const s = await getSettings(env, chatId);
+  const label = date === today() ? "today" : `on ${prettyDate(date)}`;
+  return send(env, chatId, `What did you train ${label}? Tap all that apply, then Done.`, { reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
+}
+
+function pickerKeyboard(muscles, chosen) {
+  const rows = [];
+  for (let i = 0; i < muscles.length; i += 2) {
+    rows.push(muscles.slice(i, i + 2).map((m, j) => [`${chosen.includes(m) ? "✓ " : ""}${m}`, `mt_${i + j}`]));
   }
+  rows.push([["Done", "mt_done"], ["Skip muscles", "mt_skip"]]);
+  return keyboard(rows);
+}
+
+async function togglePicker(env, chatId, msgId, arg) {
+  const pending = await getJSON(env, `${chatId}:pending`, null);
+  if (!pending) return showMenu(env, chatId);
+  const s = await getSettings(env, chatId);
+
+  if (arg === "done" || arg === "skip") {
+    const muscles = arg === "skip" ? [] : s.muscles.filter((m) => pending.muscles.includes(m));
+    const days = await setDay(env, chatId, pending.date, { type: "gym", muscles });
+    await env.GYM.delete(`${chatId}:pending`);
+    await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+    const st = stats(days);
+    const what = muscles.length ? ` (${muscles.join(", ")})` : "";
+    await send(env, chatId, `Logged ${pending.date === today() ? "today" : prettyDate(pending.date)} as a gym day${esc(what)}.\nThis month: ${st.thisMonth.length} / ${s.goal}. This week: ${plural(st.thisWeek.length, "session")}.\nWeekly streak: ${plural(st.streak, "week")} in a row.`);
+    return showMenu(env, chatId);
+  }
+
+  const m = s.muscles[parseInt(arg, 10)];
+  if (m) pending.muscles = pending.muscles.includes(m) ? pending.muscles.filter((x) => x !== m) : [...pending.muscles, m];
+  await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
+  return tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
+}
+
+async function showMissed(env, chatId) {
+  const days = await getJSON(env, `${chatId}:days`, {});
+  const t = Date.parse(today());
+  const options = [];
+  for (let i = 1; i <= 10; i++) {
+    const d = new Date(t - i * 86400000).toISOString().slice(0, 10);
+    if (dayInfo(days[d])?.type !== "gym") options.push(d);
+  }
+  const rows = [];
+  for (let i = 0; i < options.length; i += 3) rows.push(options.slice(i, i + 3).map((d) => [prettyDate(d), `md_${d}`]));
+  rows.push([["Back", "g_menu"]]);
+  return send(env, chatId, "Which day did you train but forget to log?", { reply_markup: keyboard(rows) });
+}
+
+// ---------- simple actions ----------
+
+async function gymAction(env, chatId, action) {
   if (action === "g_rest") {
-    await markDay(env, chatId, "rest");
+    await setDay(env, chatId, today(), { type: "rest", muscles: [] });
     return "Rest day logged. Recover well.";
   }
   if (action === "g_lift") {
@@ -205,7 +328,8 @@ async function gymAction(env, chatId, action) {
 }
 
 async function logLift(env, chatId, lift) {
-  await markDay(env, chatId, "gym");
+  const days = await getJSON(env, `${chatId}:days`, {});
+  if (dayInfo(days[today()])?.type !== "gym") await setDay(env, chatId, today(), { type: "gym", muscles: [] });
   const lifts = await getJSON(env, `${chatId}:lifts`, []);
   lifts.push({ ...lift, date: today() });
   await env.GYM.put(`${chatId}:lifts`, JSON.stringify(lifts.slice(-1000)));
@@ -231,11 +355,13 @@ async function showFixMenu(env, chatId) {
   const recent = Object.keys(days).sort().reverse().slice(0, 8);
   const rows = [];
   for (let i = 0; i < recent.length; i += 2) {
-    rows.push(recent.slice(i, i + 2).map((d) => [`Remove ${prettyDate(d)}${days[d] === "rest" ? " (rest)" : ""}`, `del_${d}`]));
+    rows.push(recent.slice(i, i + 2).map((d) => [`Remove ${prettyDate(d)}${dayInfo(days[d]).type === "rest" ? " (rest)" : ""}`, `del_${d}`]));
   }
   rows.push([["Remove last lift", "g_undolift"]]);
   rows.push([["Back", "g_menu"]]);
-  const text = recent.length ? "Which one was a mistake? Tap a day to remove it, or remove the last lift you sent." : "No days logged yet. You can still remove the last lift.";
+  const text = recent.length
+    ? "Tap a day to remove it, or remove the last lift you sent.\nTo change the muscles of a day, use 'Add a missed day' or 'Trained today' again."
+    : "No days logged yet. You can still remove the last lift.";
   return send(env, chatId, text, { reply_markup: keyboard(rows) });
 }
 
@@ -244,8 +370,7 @@ async function removeDay(env, chatId, date) {
   if (!days[date]) return `${prettyDate(date)} wasn't logged.`;
   delete days[date];
   await env.GYM.put(`${chatId}:days`, JSON.stringify(days));
-  const s = stats(days);
-  return `Removed ${prettyDate(date)}. This month now: ${plural(s.thisMonth.length, "session")}.`;
+  return `Removed ${prettyDate(date)}. This month now: ${plural(stats(days).thisMonth.length, "session")}.`;
 }
 
 async function undoLift(env, chatId) {
@@ -253,7 +378,6 @@ async function undoLift(env, chatId) {
   const last = lifts.pop();
   if (!last) return "No lifts to remove.";
   await env.GYM.put(`${chatId}:lifts`, JSON.stringify(lifts));
-  // rebuild PRs from the remaining log
   const prs = JSON.parse(JSON.stringify(HISTORY.prs));
   for (const l of lifts) {
     const p = prs[l.name];
@@ -263,20 +387,170 @@ async function undoLift(env, chatId) {
   return `Removed: ${esc(last.name)} ${last.kg} kg x ${last.reps} (${prettyDate(last.date)}).`;
 }
 
+// ---------- settings ----------
+
+const PROMPTS = {
+  goal: "Send your monthly workout goal as a number, for example <code>14</code>.",
+  goal_add: "Send the new goal, for example <code>Bench 100 kg by March</code>.",
+  muscle: "Send the name of the muscle group to add, for example <code>Glutes</code>.",
+  note: "Send the note for this month. It shows in the Notes box on the calendar.",
+  title: "Send the new title (top of the picture), for example <code>GYM LOG</code>.",
+  tagline: "Send the new line under the title, for example <code>DISCIPLINE • CONSISTENCY • RESULTS</code>.",
+  motto: "Send the new motto (bottom left). Use a new line to split it in two.",
+  art: "Send me a picture now. It goes on the top left of the calendar.",
+};
+
+async function ask(env, chatId, what) {
+  await env.GYM.put(`${chatId}:awaiting`, what);
+  return send(env, chatId, PROMPTS[what] + "\nOr send /cancel.");
+}
+
+async function settingsAction(env, chatId, msgId, data) {
+  const s = await getSettings(env, chatId);
+
+  if (data === "g_settings") {
+    return send(env, chatId, `<b>Settings</b>\nMonthly goal: ${s.goal}\nColor: ${COLORS.find((c) => c[1] === s.accent)?.[0] || s.accent}\nSide picture: ${s.art ? "set" : "none"}`, { reply_markup: keyboard(SETTINGS_MENU) });
+  }
+  if (data === "s_goal") return ask(env, chatId, "goal");
+  if (data === "s_note") {
+    const ym = today().slice(0, 7);
+    const current = s.notes[ym] ? `Current note: ${esc(s.notes[ym])}\n\n` : "";
+    await env.GYM.put(`${chatId}:awaiting`, "note");
+    return send(env, chatId, current + PROMPTS.note + "\nOr send /cancel.", { reply_markup: keyboard([[["Clear note", "nc_"]], [["Back", "g_settings"]]]) });
+  }
+  if (data === "nc_") {
+    delete s.notes[today().slice(0, 7)];
+    await saveSettings(env, chatId, s);
+    await env.GYM.delete(`${chatId}:awaiting`);
+    return send(env, chatId, "Note cleared.", { reply_markup: keyboard(SETTINGS_MENU) });
+  }
+  if (data === "s_text") {
+    return send(env, chatId, `<b>Title:</b> ${esc(s.title)}\n<b>Line under title:</b> ${esc(s.tagline)}\n<b>Motto:</b> ${esc(s.motto).replace("\n", " / ")}`, {
+      reply_markup: keyboard([[["Change title", "tx_title"], ["Change line", "tx_tagline"]], [["Change motto", "tx_motto"]], [["Back", "g_settings"]]]),
+    });
+  }
+  if (data.startsWith("tx_")) return ask(env, chatId, data.slice(3));
+  if (data === "s_color") {
+    const rows = [];
+    for (let i = 0; i < COLORS.length; i += 3) rows.push(COLORS.slice(i, i + 3).map(([n, hex]) => [`${s.accent === hex ? "✓ " : ""}${n}`, `sc_${hex}`]));
+    rows.push([["Back", "g_settings"]]);
+    return send(env, chatId, "Pick the main color of the calendar:", { reply_markup: keyboard(rows) });
+  }
+  if (data.startsWith("sc_")) {
+    s.accent = data.slice(3);
+    await saveSettings(env, chatId, s);
+    return send(env, chatId, `Color set to ${COLORS.find((c) => c[1] === s.accent)?.[0]}. Tap This month to see it.`, { reply_markup: keyboard(SETTINGS_MENU) });
+  }
+  if (data === "s_art") {
+    await env.GYM.put(`${chatId}:awaiting`, "art");
+    return send(env, chatId, PROMPTS.art + "\nOr send /cancel.", { reply_markup: keyboard([[["Remove picture", "ar_"]], [["Back", "g_settings"]]]) });
+  }
+  if (data === "ar_") {
+    s.art = null;
+    await saveSettings(env, chatId, s);
+    await env.GYM.delete(`${chatId}:awaiting`);
+    return send(env, chatId, "Picture removed.", { reply_markup: keyboard(SETTINGS_MENU) });
+  }
+  if (data === "s_goals") return showGoals(env, chatId, s);
+  if (data.startsWith("gt_")) {
+    const g = s.goals[parseInt(data.slice(3), 10)];
+    if (g) g.done = !g.done;
+    await saveSettings(env, chatId, s);
+    return tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: goalsKeyboard(s) });
+  }
+  if (data === "ga_") return ask(env, chatId, "goal_add");
+  if (data === "gr_") {
+    const rows = s.goals.map((g, i) => [[`Remove: ${g.text}`.slice(0, 60), `gd_${i}`]]);
+    rows.push([["Back", "s_goals"]]);
+    return send(env, chatId, "Which goal should I remove?", { reply_markup: keyboard(rows) });
+  }
+  if (data.startsWith("gd_")) {
+    s.goals.splice(parseInt(data.slice(3), 10), 1);
+    await saveSettings(env, chatId, s);
+    return showGoals(env, chatId, s);
+  }
+  if (data === "s_muscles") {
+    const rows = s.muscles.map((m, i) => [[`Remove ${m}`, `mr_${i}`]]);
+    rows.push([["Add a muscle group", "ma_"]]);
+    rows.push([["Back", "g_settings"]]);
+    return send(env, chatId, `These are the buttons you pick from when you log a day:\n${esc(s.muscles.join(", "))}`, { reply_markup: keyboard(rows) });
+  }
+  if (data.startsWith("mr_")) {
+    s.muscles.splice(parseInt(data.slice(3), 10), 1);
+    await saveSettings(env, chatId, s);
+    return settingsAction(env, chatId, msgId, "s_muscles");
+  }
+  if (data === "ma_") return ask(env, chatId, "muscle");
+  return showMenu(env, chatId);
+}
+
+function goalsKeyboard(s) {
+  const rows = s.goals.map((g, i) => [[`${g.done ? "✓ " : "○ "}${g.text}`.slice(0, 60), `gt_${i}`]]);
+  rows.push([["Add goal", "ga_"], ["Remove goal", "gr_"]]);
+  rows.push([["Back", "g_settings"]]);
+  return keyboard(rows);
+}
+
+function showGoals(env, chatId, s) {
+  return send(env, chatId, "Your goals. Tap one to tick it done (or undo).", { reply_markup: goalsKeyboard(s) });
+}
+
+async function handleAnswer(env, chatId, what, msg) {
+  const s = await getSettings(env, chatId);
+  const text = (msg.text || "").trim();
+  let reply;
+
+  if (what === "art") {
+    const photo = msg.photo?.[msg.photo.length - 1];
+    if (!photo) return send(env, chatId, "That wasn't a picture. Send a photo, or /cancel.");
+    s.art = photo.file_id;
+    reply = "Picture saved. Tap This month to see it on the calendar.";
+  } else if (!text) {
+    return send(env, chatId, "Send it as text, or /cancel.");
+  } else if (what === "goal") {
+    const n = parseInt(text, 10);
+    if (!(n > 0 && n <= 31)) return send(env, chatId, "Send a number between 1 and 31, or /cancel.");
+    s.goal = n;
+    reply = `Monthly goal set to ${n}.`;
+  } else if (what === "goal_add") {
+    s.goals.push({ text: text.slice(0, 60), done: false });
+    s.goals = s.goals.slice(-8);
+    reply = "Goal added.";
+  } else if (what === "muscle") {
+    const name = text.slice(0, 16);
+    if (!s.muscles.includes(name)) s.muscles.push(name);
+    reply = `${esc(name)} added.`;
+  } else if (what === "note") {
+    s.notes = { ...s.notes, [today().slice(0, 7)]: text.slice(0, 300) };
+    reply = "Note saved for this month.";
+  } else if (["title", "tagline", "motto"].includes(what)) {
+    s[what] = text.slice(0, what === "title" ? 20 : 60);
+    reply = "Saved.";
+  } else {
+    reply = "Done.";
+  }
+
+  await saveSettings(env, chatId, s);
+  await env.GYM.delete(`${chatId}:awaiting`);
+  return send(env, chatId, reply, { reply_markup: keyboard(SETTINGS_MENU) });
+}
+
 // ---------- calendar picture ----------
 
 async function sendCalendar(env, chatId, ym) {
   const days = await getJSON(env, `${chatId}:days`, {});
+  const s = await getSettings(env, chatId);
   const [y, m] = ym.split("-").map(Number);
-  const attended = Object.keys(days).filter((d) => d.startsWith(ym) && days[d] === "gym");
-  const rest = Object.keys(days).filter((d) => d.startsWith(ym) && days[d] === "rest");
-  const png = await calendarPNG(y, m, new Set(attended.map((d) => +d.slice(8))), new Set(rest.map((d) => +d.slice(8))), ym === today().slice(0, 7) ? +today().slice(8) : 0);
-
-  const s = stats(days);
-  let caption = `<b>${MONTHS[m - 1]} ${y}</b>: ${plural(attended.length, "session")}`;
-  if (ym === today().slice(0, 7)) caption += `\nThis week: ${s.thisWeek.length}. Weekly streak: ${plural(s.streak, "week")}.`;
+  const st = stats(days);
   const before = parseInt((await env.GYM.get(`${chatId}:prev`)) || "0", 10);
-  caption += `\nTotal all time: ${s.gymDays.length + before}` + (before ? ` (${before} before the bot, ${s.gymDays.length} since).` : ".");
+  const monthDays = {};
+  for (const d of Object.keys(days)) if (d.startsWith(ym)) monthDays[+d.slice(8)] = dayInfo(days[d]);
+  const sessions = Object.values(monthDays).filter((v) => v.type === "gym").length;
+  const isNow = ym === today().slice(0, 7);
+
+  let caption = `<b>${MONTHS[m - 1]} ${y}</b>: ${sessions} / ${s.goal} workouts`;
+  if (isNow) caption += `\nThis week: ${st.thisWeek.length}. Weekly streak: ${plural(st.streak, "week")}.`;
+  caption += `\nTotal all time: ${st.gymDays.length + before}` + (before ? ` (${before} before the bot).` : ".");
 
   const prev = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
@@ -284,18 +558,262 @@ async function sendCalendar(env, chatId, ym) {
   if (next <= today().slice(0, 7)) nav[0].push([`${MONTHS[+next.slice(5) - 1].slice(0, 3)} >`, `cal_${next}`]);
   nav.push([["Menu", "g_menu"]]);
 
+  let png = null;
+  if (env.CF_ACCOUNT_ID && env.CF_API_TOKEN) {
+    await tg(env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
+    const art = s.art ? await telegramImageDataUrl(env, s.art) : null;
+    const html = calendarHTML({
+      year: y, month: m, monthDays, settings: s, sessions,
+      todayNum: isNow ? +today().slice(8) : 0,
+      total: st.gymDays.length + before, streak: st.streak, art,
+    });
+    png = await screenshot(env, html);
+  }
+  if (!png) {
+    const gym = new Set(Object.keys(monthDays).filter((d) => monthDays[d].type === "gym").map(Number));
+    const rest = new Set(Object.keys(monthDays).filter((d) => monthDays[d].type === "rest").map(Number));
+    png = await calendarPNG(y, m, gym, rest, isNow ? +today().slice(8) : 0);
+  }
+
   const form = new FormData();
   form.append("chat_id", String(chatId));
   form.append("caption", caption);
   form.append("parse_mode", "HTML");
   form.append("reply_markup", JSON.stringify(keyboard(nav)));
   form.append("photo", new Blob([png], { type: "image/png" }), "calendar.png");
-  const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form });
-  const json = await res.json();
-  if (!json.ok) await send(env, chatId, caption + `\nDays: ${attended.map((d) => +d.slice(8)).join(", ") || "none"}`, { reply_markup: keyboard(nav) });
+  const json = await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form })).json();
+  if (!json.ok) await send(env, chatId, caption, { reply_markup: keyboard(nav) });
 }
 
-// 5x7 pixel font for the characters the calendar needs.
+async function screenshot(env, html) {
+  for (const path of ["browser-run", "browser-rendering"]) {
+    try {
+      const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/${path}/screenshot`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${env.CF_API_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          html,
+          viewport: { width: 1536, height: 1024, deviceScaleFactor: 1 },
+          gotoOptions: { waitUntil: "networkidle0", timeout: 20000 },
+        }),
+      });
+      const type = res.headers.get("content-type") || "";
+      if (res.ok && type.startsWith("image/")) return new Uint8Array(await res.arrayBuffer());
+      console.log("screenshot failed", path, res.status, (await res.text()).slice(0, 300));
+    } catch (e) {
+      console.log("screenshot error", path, e && e.message);
+    }
+  }
+  return null;
+}
+
+async function telegramImageDataUrl(env, fileId) {
+  try {
+    const info = await tg(env, "getFile", { file_id: fileId });
+    if (!info.ok) return null;
+    const res = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${info.result.file_path}`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return `data:image/jpeg;base64,${btoa(bin)}`;
+  } catch {
+    return null;
+  }
+}
+
+// Which body regions light up for each muscle group.
+const REGIONS = {
+  chest: ["chest"], back: ["lats", "lowback"], legs: ["quads", "hams", "calves", "glutes"], shoulders: ["delts"],
+  biceps: ["biceps"], triceps: ["triceps"], arms: ["biceps", "triceps", "forearms"], traps: ["traps"],
+  abs: ["abs"], core: ["abs"], glutes: ["glutes"], calves: ["calves"], forearms: ["forearms"],
+  quads: ["quads"], hamstrings: ["hams"],
+};
+
+function bodySVG(active, accent, side) {
+  const c = (r) => (active.has(r) ? accent : "#24242c");
+  const st = `stroke="#0b0b10" stroke-width="1.2"`;
+  const head = `<circle cx="50" cy="13" r="8.5" fill="#1b1b22" ${st}/><rect x="45.5" y="20" width="9" height="6" fill="#1b1b22"/>`;
+  if (side === "front") {
+    return `<svg viewBox="0 0 100 200" class="body">${head}
+      <path d="M38 26 L50 30 L62 26 L58 32 L42 32 Z" fill="${c("traps")}" ${st}/>
+      <ellipse cx="30" cy="38" rx="9" ry="8" fill="${c("delts")}" ${st}/><ellipse cx="70" cy="38" rx="9" ry="8" fill="${c("delts")}" ${st}/>
+      <path d="M38 32 Q50 30 50 34 L50 52 Q42 54 37 50 Q35 40 38 32Z" fill="${c("chest")}" ${st}/>
+      <path d="M62 32 Q50 30 50 34 L50 52 Q58 54 63 50 Q65 40 62 32Z" fill="${c("chest")}" ${st}/>
+      <rect x="41" y="54" width="18" height="34" rx="5" fill="${c("abs")}" ${st}/>
+      <path d="M41 63 H59 M41 72 H59 M41 80 H59 M50 54 V88" stroke="#0b0b10" stroke-width="1.2"/>
+      <ellipse cx="24" cy="56" rx="5.5" ry="12" fill="${c("biceps")}" ${st}/><ellipse cx="76" cy="56" rx="5.5" ry="12" fill="${c("biceps")}" ${st}/>
+      <ellipse cx="20" cy="82" rx="4.5" ry="12" fill="${c("forearms")}" ${st}/><ellipse cx="80" cy="82" rx="4.5" ry="12" fill="${c("forearms")}" ${st}/>
+      <path d="M40 90 L60 90 L58 98 L42 98 Z" fill="#1b1b22" ${st}/>
+      <path d="M40 98 Q36 120 40 145 L49 145 L49 100 Z" fill="${c("quads")}" ${st}/><path d="M60 98 Q64 120 60 145 L51 145 L51 100 Z" fill="${c("quads")}" ${st}/>
+      <ellipse cx="43" cy="168" rx="5.5" ry="16" fill="${c("calves")}" ${st}/><ellipse cx="57" cy="168" rx="5.5" ry="16" fill="${c("calves")}" ${st}/>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 100 200" class="body">${head}
+    <path d="M36 28 L50 24 L64 28 L58 44 L50 50 L42 44 Z" fill="${c("traps")}" ${st}/>
+    <ellipse cx="30" cy="38" rx="9" ry="8" fill="${c("delts")}" ${st}/><ellipse cx="70" cy="38" rx="9" ry="8" fill="${c("delts")}" ${st}/>
+    <path d="M36 44 L42 46 L49 52 L49 78 Q40 76 37 66 Q34 54 36 44Z" fill="${c("lats")}" ${st}/>
+    <path d="M64 44 L58 46 L51 52 L51 78 Q60 76 63 66 Q66 54 64 44Z" fill="${c("lats")}" ${st}/>
+    <rect x="42" y="79" width="16" height="11" rx="3" fill="${c("lowback")}" ${st}/>
+    <ellipse cx="24" cy="56" rx="5.5" ry="12" fill="${c("triceps")}" ${st}/><ellipse cx="76" cy="56" rx="5.5" ry="12" fill="${c("triceps")}" ${st}/>
+    <ellipse cx="20" cy="82" rx="4.5" ry="12" fill="${c("forearms")}" ${st}/><ellipse cx="80" cy="82" rx="4.5" ry="12" fill="${c("forearms")}" ${st}/>
+    <ellipse cx="44" cy="100" rx="8" ry="9" fill="${c("glutes")}" ${st}/><ellipse cx="56" cy="100" rx="8" ry="9" fill="${c("glutes")}" ${st}/>
+    <path d="M37 108 Q36 128 40 145 L49 145 L49 110 Z" fill="${c("hams")}" ${st}/><path d="M63 108 Q64 128 60 145 L51 145 L51 110 Z" fill="${c("hams")}" ${st}/>
+    <ellipse cx="43" cy="168" rx="6" ry="16" fill="${c("calves")}" ${st}/><ellipse cx="57" cy="168" rx="6" ry="16" fill="${c("calves")}" ${st}/>
+  </svg>`;
+}
+
+function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum, total, streak, art }) {
+  const a = s.accent;
+  const first = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const rows = Math.ceil((first + daysInMonth) / 7);
+
+  const isNow = todayNum > 0;
+  const expected = isNow ? Math.max(1, Math.round((s.goal * todayNum) / daysInMonth)) : s.goal;
+  const consistency = Math.min(100, Math.round((sessions / expected) * 100));
+
+  const trained = new Set();
+  Object.values(monthDays).forEach((d) => d.type === "gym" && (d.muscles || []).forEach((m) => trained.add(m)));
+  const regions = new Set();
+  trained.forEach((m) => (REGIONS[m.toLowerCase()] || []).forEach((r) => regions.add(r)));
+
+  const check = `<svg viewBox="0 0 24 24" class="chk"><circle cx="12" cy="12" r="11" fill="${a}"/><path d="M6.5 12.5l3.5 3.5 7.5-8" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  let cells = "";
+  for (let i = 0; i < rows * 7; i++) {
+    const d = i - first + 1;
+    if (d < 1 || d > daysInMonth) { cells += `<div class="cell empty"></div>`; continue; }
+    const info = monthDays[d];
+    let inner = `<div class="num">${d}</div>`;
+    if (info?.type === "gym") {
+      const ms = (info.muscles || []).slice(0, 3);
+      inner += `<div class="mark">${check}${ms.length ? `<div class="mus"><b>${esc(ms[0])}</b>${ms.slice(1).map((x) => `<span>${esc(x)}</span>`).join("")}</div>` : `<div class="mus"><span>Workout</span></div>`}</div>`;
+    } else if (info?.type === "rest") {
+      inner += `<div class="mark rest">REST</div>`;
+    }
+    cells += `<div class="cell${d === todayNum ? " today" : ""}${info?.type === "gym" ? " done" : ""}">${inner}</div>`;
+  }
+
+  const goals = s.goals.map((g) => `<div class="goal${g.done ? " ok" : ""}"><span class="box">${g.done ? `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>` : ""}</span>${esc(g.text)}</div>`).join("");
+  const legend = (s.muscles.length ? s.muscles : ["Chest"]).slice(0, 8).map((m) => `<div class="lg"><i style="background:${trained.has(m) ? a : "#3a3a44"}"></i>${esc(m)}</div>`).join("");
+  const note = s.notes?.[`${year}-${String(month).padStart(2, "0")}`] || "";
+  const motto = esc(s.motto).split("\n").map((l) => `<div>${l}</div>`).join("");
+
+  return `<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Russo+One&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1536px;height:1024px;overflow:hidden;background:#060608;color:#e8e8ee;font-family:'Rajdhani','Inter',sans-serif;position:relative}
+.bg{position:absolute;inset:0;background:
+ radial-gradient(900px 500px at 15% 0%, ${a}1f, transparent 60%),
+ radial-gradient(700px 500px at 100% 100%, ${a}14, transparent 60%),
+ repeating-linear-gradient(120deg, transparent 0 140px, rgba(255,255,255,.025) 140px 150px, transparent 150px 330px),
+ linear-gradient(160deg,#0d0d12,#050507)}
+.slash{position:absolute;height:6px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:rotate(-38deg);filter:blur(.5px)}
+.art{position:absolute;left:0;top:0;width:560px;height:560px;background-size:cover;background-position:center top;
+ -webkit-mask-image:radial-gradient(ellipse 85% 80% at 30% 30%, #000 45%, transparent 75%);filter:grayscale(1) contrast(1.15) brightness(.9)}
+.head{position:absolute;left:0;right:0;top:54px;text-align:center}
+.crown{width:74px;height:46px;margin:0 auto 4px;display:block}
+.title{font-family:'Russo One','Inter',sans-serif;font-style:italic;font-size:112px;line-height:1;letter-spacing:4px;
+ background:linear-gradient(180deg,#ffffff 0%,#c9c9d4 45%,#7d7d8c 100%);-webkit-background-clip:text;color:transparent}
+.tag{margin-top:18px;font-size:19px;letter-spacing:9px;color:#b9b9c6;font-weight:600;font-style:italic;white-space:pre}
+.month{position:absolute;right:30px;top:122px;width:358px;height:72px;border:1.5px solid rgba(255,255,255,.18);
+ transform:skewX(-18deg);background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.01));display:flex;align-items:center;justify-content:center}
+.month span{transform:skewX(18deg);font-family:'Russo One','Inter',sans-serif;font-style:italic;font-size:30px;letter-spacing:2px;color:#d6d6e0}
+.month b{color:${a};font-weight:400;margin-left:12px}
+.panel{position:absolute;border:1.5px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(10,10,14,.82)}
+.ph{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid rgba(255,255,255,.1);
+ font-family:'Russo One','Inter',sans-serif;font-style:italic;font-size:22px;letter-spacing:1px;color:#e6e6ee}
+.ph svg{width:30px;height:30px}
+.stats{left:28px;top:370px;width:312px;height:318px}
+.stat{display:flex;align-items:center;gap:22px;padding:14px 26px 6px}
+.stat svg{width:62px;height:46px;flex:none}
+.stat .l{font-size:17px;letter-spacing:1.5px;color:#a9a9b6;font-weight:600;line-height:1.15}
+.stat .v{font-family:'Russo One','Inter',sans-serif;font-size:31px;color:${a};letter-spacing:1px;margin-top:2px}
+.goals{left:28px;top:708px;width:318px;height:202px;overflow:hidden}
+.goal{display:flex;align-items:center;gap:16px;padding:6px 26px;font-size:18px;font-weight:600;color:#c9c9d4}
+.goal.ok{color:#fff}
+.box{width:20px;height:20px;border:1.5px solid rgba(255,255,255,.35);border-radius:3px;flex:none;display:flex}
+.goal.ok .box{background:${a};border-color:${a}}
+.cal{position:absolute;left:370px;top:297px;width:832px;height:625px;border:1.5px solid rgba(255,255,255,.14);border-radius:12px;overflow:hidden;background:rgba(6,6,9,.85)}
+.wd{display:grid;grid-template-columns:repeat(7,1fr);height:50px;border-bottom:1px solid rgba(255,255,255,.12)}
+.wd div{display:flex;align-items:center;justify-content:center;font-family:'Russo One','Inter',sans-serif;font-style:italic;font-size:20px;color:#d8d8e2;border-right:1px solid rgba(255,255,255,.08)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(${rows},1fr);height:575px}
+.cell{border-right:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08);position:relative;padding:8px 10px}
+.cell.done{background:linear-gradient(180deg,${a}10,transparent)}
+.cell.today{box-shadow:inset 0 0 0 2px ${a}}
+.num{font-size:22px;font-weight:600;color:#e4e4ec}
+.mark{position:absolute;left:0;right:0;top:${rows > 5 ? 26 : 34}px;display:flex;flex-direction:column;align-items:center}
+.chk{width:${rows > 5 ? 26 : 30}px;height:${rows > 5 ? 26 : 30}px}
+.mus{text-align:center;line-height:1.05;margin-top:3px}
+.mus b{display:block;font-size:${rows > 5 ? 16 : 18}px;font-weight:700;color:#f2f2f6}
+.mus span{display:block;font-size:${rows > 5 ? 15 : 17}px;font-weight:500;color:#a8a8b4}
+.mark.rest{top:44px;font-size:15px;letter-spacing:3px;color:#7d7d8a;font-weight:700}
+.split{left:1228px;top:294px;width:280px;height:406px}
+.bodies{display:flex;justify-content:center;gap:6px;padding:14px 10px 4px}
+.body{width:118px;height:236px}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;padding:6px 26px}
+.lg{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600;color:#cfcfd8}
+.lg i{width:13px;height:13px;border-radius:50%;display:block}
+.notes{left:1228px;top:718px;width:280px;height:202px;overflow:hidden}
+.notes p{padding:14px 24px;font-size:17px;font-weight:500;color:#cfcfd8;line-height:1.3;white-space:pre-wrap}
+.motto{position:absolute;left:34px;top:944px;border-left:4px solid ${a};padding-left:30px;font-size:21px;letter-spacing:8px;color:#b8b8c6;font-weight:600;font-style:italic;line-height:1.5}
+.bar{position:absolute;left:400px;right:400px;top:956px;display:flex;align-items:center;gap:20px}
+.bar i{flex:1;height:2px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent)}
+.bar svg{width:210px;height:70px}
+.sig{position:absolute;right:62px;top:952px;font-family:'Russo One','Inter',sans-serif;font-style:italic;font-size:26px;letter-spacing:3px;color:#8b8b98}
+</style></head><body>
+<div class="bg"></div>
+<div class="slash" style="width:420px;left:1150px;top:90px"></div>
+<div class="slash" style="width:300px;left:1240px;top:240px;opacity:.6"></div>
+<div class="slash" style="width:360px;left:-60px;top:160px;opacity:.5"></div>
+<div class="slash" style="width:300px;left:1290px;top:900px;opacity:.5"></div>
+${art ? `<div class="art" style="background-image:url('${art}')"></div>` : ""}
+<div class="head">
+ <svg class="crown" viewBox="0 0 74 46"><path d="M4 40 L10 12 L24 26 L37 4 L50 26 L64 12 L70 40 Z" fill="none" stroke="#bdbdc9" stroke-width="4" stroke-linejoin="round"/><rect x="6" y="40" width="62" height="5" fill="#bdbdc9"/></svg>
+ <div class="title">${esc(s.title)}</div>
+ <div class="tag">${esc(s.tagline)}</div>
+</div>
+<div class="month"><span>${MONTHS[month - 1].toUpperCase()}<b>${year}</b></span></div>
+
+<div class="panel stats">
+ <div class="ph"><svg viewBox="0 0 30 30"><rect x="3" y="17" width="6" height="10" fill="${a}"/><rect x="12" y="11" width="6" height="16" fill="${a}"/><rect x="21" y="4" width="6" height="23" fill="${a}"/></svg>YOUR STATS</div>
+ <div class="stat"><svg viewBox="0 0 62 46"><rect x="4" y="13" width="7" height="20" rx="2" fill="#9a9aa8"/><rect x="12" y="8" width="8" height="30" rx="2" fill="#c4c4ce"/><rect x="20" y="20" width="22" height="6" fill="#c4c4ce"/><rect x="42" y="8" width="8" height="30" rx="2" fill="#c4c4ce"/><rect x="51" y="13" width="7" height="20" rx="2" fill="#9a9aa8"/></svg>
+  <div><div class="l">WORKOUTS<br>THIS MONTH</div><div class="v">${sessions} / ${s.goal}</div></div></div>
+ <div class="stat"><svg viewBox="0 0 62 46"><path d="M31 4 C35 14 44 18 44 29 A13 13 0 0 1 18 29 C18 22 23 19 24 13 C27 18 29 19 30 22 C32 16 31 10 31 4Z" fill="#8f8f9c"/></svg>
+  <div><div class="l">CONSISTENCY</div><div class="v">${consistency}%</div></div></div>
+ <div class="stat"><svg viewBox="0 0 62 46"><path d="M19 5 H43 V16 A12 12 0 0 1 19 16 Z" fill="#a4a4b0"/><path d="M19 8 H11 Q11 20 21 21 M43 8 H51 Q51 20 41 21" stroke="#a4a4b0" stroke-width="3" fill="none"/><rect x="28" y="28" width="6" height="8" fill="#a4a4b0"/><rect x="21" y="36" width="20" height="5" rx="1" fill="#a4a4b0"/></svg>
+  <div><div class="l">ALL TIME</div><div class="v">${total}<span style="font-size:18px;color:#9a9aa8;margin-left:10px;font-family:Rajdhani,Inter">streak ${streak} wk</span></div></div></div>
+</div>
+
+<div class="panel goals">
+ <div class="ph"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" fill="none" stroke="${a}" stroke-width="2.5"/><circle cx="15" cy="15" r="7" fill="none" stroke="${a}" stroke-width="2.5"/><circle cx="15" cy="15" r="2.5" fill="${a}"/><path d="M15 15 L27 3" stroke="#ddd" stroke-width="2"/></svg>GOALS</div>
+ <div style="padding-top:8px">${goals}</div>
+</div>
+
+<div class="cal">
+ <div class="wd">${["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map((d) => `<div>${d}</div>`).join("")}</div>
+ <div class="grid">${cells}</div>
+</div>
+
+<div class="panel split">
+ <div class="ph">MUSCLE SPLIT</div>
+ <div class="bodies">${bodySVG(regions, a, "front")}${bodySVG(regions, a, "back")}</div>
+ <div class="legend">${legend}</div>
+</div>
+
+<div class="panel notes">
+ <div class="ph"><svg viewBox="0 0 30 30"><path d="M5 25 L7 18 L20 5 L25 10 L12 23 Z" fill="${a}"/></svg>NOTES</div>
+ <p>${esc(note)}</p>
+</div>
+
+<div class="motto">${motto}</div>
+<div class="bar"><i></i><svg viewBox="0 0 210 70"><rect x="10" y="22" width="12" height="26" rx="3" fill="#8a8a96"/><rect x="24" y="10" width="16" height="50" rx="3" fill="#bcbcc8"/><rect x="40" y="31" width="130" height="8" fill="#9c9ca8"/><rect x="170" y="10" width="16" height="50" rx="3" fill="#bcbcc8"/><rect x="188" y="22" width="12" height="26" rx="3" fill="#8a8a96"/></svg><i></i></div>
+<div class="sig">PERFECTO</div>
+</body></html>`;
+}
+
+// ---------- simple fallback picture (used if the designed one can't be made) ----------
+
 const FONT = {
   0: ["01110", "10001", "10011", "10101", "11001", "10001", "01110"],
   1: ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
@@ -313,25 +831,19 @@ const FONT = {
   F: ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
   S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
 };
-
-// palette: 0 background, 1 empty day, 2 gym day (brand blue), 3 dark text, 4 white text, 5 rest day, 6 muted text, 7 today outline
-const PALETTE = [[255, 255, 255], [241, 243, 246], [37, 99, 235], [30, 35, 45], [255, 255, 255], [226, 232, 240], [140, 148, 160], [15, 23, 42]];
+const PALETTE = [[255, 255, 255], [241, 243, 246], [124, 92, 255], [30, 35, 45], [255, 255, 255], [226, 232, 240], [140, 148, 160], [15, 23, 42]];
 
 async function calendarPNG(year, month, gym, rest, todayNum) {
   const cell = 64, gap = 6, pad = 16, headH = 40, cols = 7;
-  const first = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7; // Monday = 0
+  const first = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
   const rows = Math.ceil((first + daysInMonth) / 7);
   const W = pad * 2 + cols * cell + (cols - 1) * gap;
   const H = pad * 2 + headH + rows * cell + (rows - 1) * gap;
-  const px = new Uint8Array(W * H); // palette indexes, 0 = background
-
-  const rect = (x, y, w, h, c) => {
-    for (let j = y; j < y + h; j++) px.fill(c, j * W + x, j * W + x + w);
-  };
+  const px = new Uint8Array(W * H);
+  const rect = (x, y, w, h, c) => { for (let j = y; j < y + h; j++) px.fill(c, j * W + x, j * W + x + w); };
   const text = (str, cx, cy, scale, c) => {
-    const w = str.length * 6 * scale - scale;
-    let x0 = Math.round(cx - w / 2);
+    let x0 = Math.round(cx - (str.length * 6 * scale - scale) / 2);
     const y0 = Math.round(cy - (7 * scale) / 2);
     for (const ch of str) {
       const g = FONT[ch];
@@ -339,32 +851,24 @@ async function calendarPNG(year, month, gym, rest, todayNum) {
       x0 += 6 * scale;
     }
   };
-
   "MTWTFSS".split("").forEach((ch, i) => text(ch, pad + i * (cell + gap) + cell / 2, pad + headH / 2 - 4, 3, 6));
-
   for (let d = 1; d <= daysInMonth; d++) {
     const i = first + d - 1;
     const x = pad + (i % 7) * (cell + gap);
     const y = pad + headH + Math.floor(i / 7) * (cell + gap);
     if (d === todayNum) rect(x - 3, y - 3, cell + 6, cell + 6, 7);
-    const bg = gym.has(d) ? 2 : rest.has(d) ? 5 : 1;
-    rect(x, y, cell, cell, bg);
+    rect(x, y, cell, cell, gym.has(d) ? 2 : rest.has(d) ? 5 : 1);
     text(String(d), x + cell / 2, y + cell / 2, 3, gym.has(d) ? 4 : 3);
   }
-  return encodePNG(W, H, px);
-}
-
-async function encodePNG(w, h, px) {
-  const raw = new Uint8Array((w + 1) * h);
-  for (let y = 0; y < h; y++) raw.set(px.subarray(y * w, (y + 1) * w), y * (w + 1) + 1); // filter byte 0 per row
+  const raw = new Uint8Array((W + 1) * H);
+  for (let y = 0; y < H; y++) raw.set(px.subarray(y * W, (y + 1) * W), y * (W + 1) + 1);
   const idat = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer());
   const ihdr = new Uint8Array(13);
   const dv = new DataView(ihdr.buffer);
-  dv.setUint32(0, w);
-  dv.setUint32(4, h);
-  ihdr.set([8, 3, 0, 0, 0], 8); // 8-bit, palette
-  const plte = new Uint8Array(PALETTE.flat());
-  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("PLTE", plte), chunk("IDAT", idat), chunk("IEND", new Uint8Array(0))];
+  dv.setUint32(0, W);
+  dv.setUint32(4, H);
+  ihdr.set([8, 3, 0, 0, 0], 8);
+  const parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("PLTE", new Uint8Array(PALETTE.flat())), chunk("IDAT", idat), chunk("IEND", new Uint8Array(0))];
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
@@ -410,5 +914,5 @@ async function webhookSecret(token) {
 }
 
 function esc(s) {
-  return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
