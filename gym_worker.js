@@ -62,7 +62,8 @@ const GYM_MENU = [
 ];
 
 const SETTINGS_MENU = [
-  [["Monthly goal", "s_goal"], ["Goals list", "s_goals"]],
+  [["Gym days", "s_days"], ["Monthly goal", "s_goal"]],
+  [["Goals list", "s_goals"]],
   [["Muscle groups", "s_muscles"], ["Notes", "s_note"]],
   [["Title and motto", "s_text"], ["Color", "s_color"]],
   [["Places", "s_places"], ["Side picture", "s_art"]],
@@ -635,6 +636,7 @@ async function settingsAction(env, chatId, msgId, data) {
     return settingsAction(env, chatId, msgId, "s_places");
   }
   if (data === "pa_") return ask(env, chatId, "place");
+  if (data === "s_days") data = "s_notif";
   if (data === "s_notif" || data.startsWith("nt_")) {
     if (data.startsWith("nt_")) {
       const k = data.slice(3);
