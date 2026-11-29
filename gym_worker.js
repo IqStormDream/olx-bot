@@ -46,11 +46,11 @@ const ALIASES = { "bench press": "bench", "bp": "bench", "squats": "squat", "bac
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 const GYM_MENU = [
-  [["Trained today", "g_today"]],
+  [["Trained today", "g_today"], ["What to train", "g_what"]],
   [["Log a lift", "g_lift"], ["Add a missed day", "g_missed"]],
   [["This month", "g_month"], ["My PRs", "g_prs"]],
+  [["Progress", "g_prog"], ["Friends", "g_friends"]],
   [["Fix a mistake", "g_fix"], ["Settings", "g_settings"]],
-  [["Friends", "g_friends"]],
 ];
 
 const SETTINGS_MENU = [
@@ -58,7 +58,7 @@ const SETTINGS_MENU = [
   [["Muscle groups", "s_muscles"], ["Notes", "s_note"]],
   [["Title and motto", "s_text"], ["Color", "s_color"]],
   [["Places", "s_places"], ["Side picture", "s_art"]],
-  [["Auto check-in (iPhone)", "s_auto"]],
+  [["Auto check-in (iPhone)", "s_auto"], ["Notifications", "s_notif"]],
   [["Back", "g_menu"]],
 ];
 
@@ -102,6 +102,12 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.GYM) return;
     const chats = JSON.parse((await env.GYM.get("chats")) || "[]");
+    if (event.cron === "0 3 * * *") {
+      for (const chatId of chats) await morning(env, chatId).catch((e) => console.log("morning", e && e.stack));
+      return;
+    }
+    const sunday = new Date(Date.now() + 5 * 3600 * 1000).getUTCDay() === 0;
+    if (sunday) for (const chatId of chats) await weeklyReport(env, chatId).catch((e) => console.log("weekly", e && e.stack));
     for (const chatId of chats) {
       const days = await getJSON(env, `${chatId}:days`, {});
       if (days[today()]) continue;
@@ -151,7 +157,10 @@ async function handle(update, env) {
 
   if (data === "g_menu") return showMenu(env, chatId);
   if (data.startsWith("pl_")) return pickPlace(env, chatId, msgId, data.slice(3));
-  if (/^(g_friends|fc_|fa_|fy_|fn_|fr_|fp_|fcal_|frm_|fx_)/.test(data)) return friendsAction(env, chatId, data);
+  if (data === "g_what") return send(env, chatId, await whatToTrain(env, chatId), { reply_markup: keyboard([[["Trained today", "g_today"], ["Menu", "g_menu"]]]) });
+  if (data === "g_prog" || data.startsWith("pg_") || data.startsWith("lc_")) return progressAction(env, chatId, data);
+  if (data.startsWith("st_")) return sendCalendar(env, chatId, data.slice(3), chatId, true);
+  if (/^(g_friends|fc_|fa_|fy_|fn_|fr_|fp_|fcal_|frm_|fx_|fl_)/.test(data)) return friendsAction(env, chatId, data);
   if (data === "g_today") return startPicker(env, chatId, today());
   if (data === "g_missed") return showMissed(env, chatId);
   if (data.startsWith("md_")) return startPicker(env, chatId, data.slice(3));
@@ -167,7 +176,7 @@ async function handle(update, env) {
     await send(env, chatId, await undoLift(env, chatId));
     return showMenu(env, chatId);
   }
-  if (data === "g_settings" || /^(s|gt|ga|gr|gd|mr|ma|sc|ar|nc|tx|pa|prm|au)_/.test(data)) {
+  if (data === "g_settings" || /^(s|gt|ga|gr|gd|mr|ma|sc|ar|nc|tx|pa|prm|au|nt)_/.test(data)) {
     return settingsAction(env, chatId, msgId, data);
   }
 
@@ -348,6 +357,7 @@ async function finishDay(env, chatId, pending, place) {
   const what = info.muscles.length ? ` (${info.muscles.join(", ")})` : "";
   const where = place ? ` at ${place}` : "";
   await send(env, chatId, `Logged ${pending.date === today() ? "today" : prettyDate(pending.date)} as a gym day${esc(what + where)}.\nThis month: ${st.thisMonth.length} / ${s.goal}. This week: ${plural(st.thisWeek.length, "session")}.\nWeekly streak: ${plural(st.streak, "week")} in a row.`);
+  await afterGymDay(env, chatId);
   return showMenu(env, chatId);
 }
 
@@ -397,6 +407,7 @@ async function checkin(env, chatId, event, place) {
     const s = await getSettings(env, chatId);
     const pending = { date, muscles: days[date].muscles, place: session.place, auto: true };
     await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
+    await afterGymDay(env, chatId);
     return send(env, chatId, `Session at ${esc(session.place)}: <b>${fmtMinutes(minutes)}</b> (${tashkentTime(session.start)} to ${tashkentTime(now)}).\nLogged as a gym day. What did you train? Pick up to 3, then Done.`, { reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
   }
 }
@@ -447,7 +458,10 @@ async function gymAction(env, chatId, action) {
 
 async function logLift(env, chatId, lift) {
   const days = await getJSON(env, `${chatId}:days`, {});
-  if (dayInfo(days[today()])?.type !== "gym") await setDay(env, chatId, today(), { type: "gym", muscles: [] });
+  if (dayInfo(days[today()])?.type !== "gym") {
+    await setDay(env, chatId, today(), { type: "gym", muscles: [] });
+    await afterGymDay(env, chatId);
+  }
   const lifts = await getJSON(env, `${chatId}:lifts`, []);
   lifts.push({ ...lift, date: today() });
   await env.GYM.put(`${chatId}:lifts`, JSON.stringify(lifts.slice(-1000)));
@@ -612,6 +626,22 @@ async function settingsAction(env, chatId, msgId, data) {
     return settingsAction(env, chatId, msgId, "s_places");
   }
   if (data === "pa_") return ask(env, chatId, "place");
+  if (data === "s_notif" || data.startsWith("nt_")) {
+    if (data.startsWith("nt_")) {
+      const k = data.slice(3);
+      if (["morning", "nudges", "weekly"].includes(k)) s[k] = s[k] === false;
+      await saveSettings(env, chatId, s);
+    }
+    const on = (k) => (s[k] === false ? "Off" : "On");
+    const kb = keyboard([
+      [[`8:00 what to train: ${on("morning")}`, "nt_morning"]],
+      [[`Friend nudges: ${on("nudges")}`, "nt_nudges"]],
+      [[`Sunday report: ${on("weekly")}`, "nt_weekly"]],
+      [["Back", "g_settings"]],
+    ]);
+    if (data.startsWith("nt_")) return tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: kb });
+    return send(env, chatId, "Tap to turn each message on or off.\nThe 21:00 gym check always runs.", { reply_markup: kb });
+  }
   if (data === "s_auto") {
     if (!s.places.length) return send(env, chatId, "Add your gym first in Settings > Places, then come back here.", { reply_markup: keyboard([[["Places", "s_places"]], [["Back", "g_settings"]]]) });
     const rows = s.places.map((p, i) => [[p, `au_${i}`]]);
@@ -664,6 +694,27 @@ async function handleAnswer(env, chatId, what, msg) {
     if (!pending) return showMenu(env, chatId);
     return finishDay(env, chatId, pending, name);
   }
+  if (what === "weight") {
+    const kg = parseFloat(text.replace(",", "."));
+    if (!(kg > 25 && kg < 300)) return send(env, chatId, "Send your weight as a number in kg, for example 72.5, or /cancel.");
+    const w = await getJSON(env, `${chatId}:weights`, {});
+    const dates = Object.keys(w).sort();
+    const prev = dates.length ? w[dates[dates.length - 1]] : null;
+    w[today()] = Math.round(kg * 10) / 10;
+    await env.GYM.put(`${chatId}:weights`, JSON.stringify(w));
+    await env.GYM.delete(`${chatId}:awaiting`);
+    const d = prev !== null ? Math.round((w[today()] - prev) * 10) / 10 : null;
+    return send(env, chatId, `Saved: ${w[today()]} kg${d !== null ? ` (${d > 0 ? "+" : ""}${d} kg since last time)` : ""}.`, { reply_markup: keyboard(PROGRESS_MENU) });
+  }
+  if (what === "photo") {
+    const photo = msg.photo?.[msg.photo.length - 1];
+    if (!photo) return send(env, chatId, "That wasn't a photo. Send a picture, or /cancel.");
+    const photos = await getJSON(env, `${chatId}:photos`, []);
+    photos.push({ date: today(), file_id: photo.file_id });
+    await env.GYM.put(`${chatId}:photos`, JSON.stringify(photos.slice(-200)));
+    await env.GYM.delete(`${chatId}:awaiting`);
+    return send(env, chatId, `Progress photo saved (${plural(photos.length, "photo")} so far).`, { reply_markup: keyboard(PROGRESS_MENU) });
+  }
   if (what === "friend_code") {
     await env.GYM.delete(`${chatId}:awaiting`);
     return addFriendByCode(env, chatId, text);
@@ -711,7 +762,7 @@ async function handleAnswer(env, chatId, what, msg) {
 // ---------- calendar picture ----------
 
 // ownerId: whose gym log to draw. toChat: who receives it (different when viewing a friend).
-async function sendCalendar(env, ownerId, ym, toChat = ownerId) {
+async function sendCalendar(env, ownerId, ym, toChat = ownerId, story = false) {
   const chatId = toChat;
   const friend = ownerId !== toChat;
   const days = await getJSON(env, `${ownerId}:days`, {});
@@ -751,15 +802,16 @@ async function sendCalendar(env, ownerId, ym, toChat = ownerId) {
   const nav = [[[`< ${MONTHS[+prev.slice(5) - 1].slice(0, 3)}`, calCb(prev)]]];
   if (next <= today().slice(0, 7)) nav[0].push([`${MONTHS[+next.slice(5) - 1].slice(0, 3)} >`, calCb(next)]);
   if (friend) nav.push([[`${name}'s PRs`.slice(0, 40), `fp_${ownerId}`], ["Friends", "g_friends"]]);
-  else nav.push([["Menu", "g_menu"]]);
+  else nav.push(story ? [["Normal size", `cal_${ym}`], ["Menu", "g_menu"]] : [["Story size", `st_${ym}`], ["Menu", "g_menu"]]);
 
   let png = null;
   const designed = env.CF_ACCOUNT_ID && env.CF_API_TOKEN;
   if (designed) {
     await tg(env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
     const artKey = s.art === "default" ? DEFAULT_ART : s.art;
-    const html = calendarHTML({
-      year: y, month: m, monthDays, settings: s, sessions, places, minutesMonth,
+    const champion = await lastMonthChampion(env, ownerId, ym);
+    const html = (story ? storyHTML : calendarHTML)({
+      year: y, month: m, monthDays, settings: s, sessions, places, minutesMonth, champion,
       todayNum: isNow ? +today().slice(8) : 0,
       total: st.gymDays.length + before, streak: st.streak, art: "__ART__",
     });
@@ -770,7 +822,7 @@ async function sendCalendar(env, ownerId, ym, toChat = ownerId) {
       png = new Uint8Array(cached);
     } else {
       const art = s.art === "default" ? DEFAULT_ART : s.art ? await telegramImageDataUrl(env, s.art) : null;
-      png = await screenshot(env, html.replace("__ART__", art || ""));
+      png = await screenshot(env, html.replace("__ART__", art || ""), story ? 1080 : 1536, story ? 1920 : 1024);
       if (png) await env.GYM.put(cacheKey, png, { expirationTtl: 60 * 60 * 24 * 30 });
     }
     if (!png) {
@@ -828,6 +880,7 @@ async function friendsAction(env, chatId, data) {
   if (data === "g_friends") {
     const rows = [];
     for (const id of friends) rows.push([[`See ${(await env.GYM.get(`${id}:name`)) || "friend"}`.slice(0, 40), `fr_${id}`]]);
+    if (friends.length) rows.push([["Leaderboard", "fl_"]]);
     rows.push([["My friend code", "fc_"], ["Add a friend", "fa_"]]);
     if (friends.length) rows.push([["Remove a friend", "frm_"]]);
     rows.push([["Back", "g_menu"]]);
@@ -859,6 +912,12 @@ async function friendsAction(env, chatId, data) {
     const otherName = (await env.GYM.get(`${otherId}:name`)) || "your friend";
     await send(env, otherId, `${esc(myName)} accepted. You're gym friends now.`, { reply_markup: keyboard([[[`See ${myName}`.slice(0, 40), `fr_${chatId}`]]]) });
     return send(env, chatId, `You're gym friends with ${esc(otherName)} now.`, { reply_markup: keyboard([[[`See ${otherName}`.slice(0, 40), `fr_${otherId}`]], [["Menu", "g_menu"]]]) });
+  }
+  if (data === "fl_") {
+    const ym = today().slice(0, 7);
+    const board = await monthBoard(env, chatId, ym);
+    const champ = await lastMonthChampion(env, chatId, ym);
+    return send(env, chatId, `<b>${MONTHS[+ym.slice(5) - 1]} leaderboard</b>\n${boardText(board, chatId)}${champ ? `\n\nLast month's champion: <b>${esc(champ)}</b>` : ""}`, { reply_markup: keyboard([back]) });
   }
   if (data === "frm_") {
     const rows = [];
@@ -893,7 +952,7 @@ async function friendsAction(env, chatId, data) {
   return send(env, chatId, "Unknown action.", { reply_markup: keyboard([back]) });
 }
 
-async function screenshot(env, html) {
+async function screenshot(env, html, width = 1536, height = 1024) {
   for (const path of ["browser-run", "browser-rendering", "browser-run"]) {
     try {
       const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/${path}/screenshot`, {
@@ -901,7 +960,7 @@ async function screenshot(env, html) {
         headers: { Authorization: `Bearer ${env.CF_API_TOKEN}`, "Content-Type": "application/json" },
         body: JSON.stringify({
           html,
-          viewport: { width: 1536, height: 1024, deviceScaleFactor: 1 },
+          viewport: { width, height, deviceScaleFactor: 1 },
           gotoOptions: { waitUntil: "networkidle0", timeout: 20000 },
         }),
       });
@@ -971,7 +1030,7 @@ function bodySVG(active, accent, side) {
   </svg>`;
 }
 
-function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum, total, streak, art, places = [], minutesMonth = 0 }) {
+function calParts({ year, month, monthDays, settings: s, sessions, todayNum, places = [] }) {
   const a = s.accent;
   const first = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -1009,6 +1068,12 @@ function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum,
   const placeList = places.slice(0, note ? 2 : 4).map((p) => `<div class="pl"><i></i><span>${esc(p.name)}</span><em>${p.count ? `${p.count}x` : ""}</em></div>`).join("");
   const motto = esc(s.motto).split("\n").map((l) => `<div>${l}</div>`).join("");
 
+  return { a, rows, consistency, regions, cells, goals, legend, note, placeList, motto };
+}
+
+function calendarHTML(args) {
+  const { year, month, settings: s, sessions, total, streak, art, minutesMonth = 0, champion = "" } = args;
+  const { a, rows, consistency, regions, cells, goals, legend, note, placeList, motto } = calParts(args);
   return `<!doctype html><html><head><meta charset="utf-8">
 <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Russo+One&display=swap" rel="stylesheet">
 <style>
@@ -1031,6 +1096,8 @@ body{width:1536px;height:1024px;overflow:hidden;background:#060608;color:#e8e8ee
  transform:skewX(-18deg);background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.01));display:flex;align-items:center;justify-content:center}
 .month span{transform:skewX(18deg);font-family:'Russo One','Inter',sans-serif;font-style:italic;font-size:30px;letter-spacing:2px;color:#d6d6e0}
 .month b{color:${a};font-weight:400;margin-left:12px}
+.champ{position:absolute;right:44px;top:212px;width:330px;text-align:center;font-size:16px;letter-spacing:2px;color:#9a9aa8;font-weight:600}
+.champ b{color:${a}}
 .panel{position:absolute;border:1.5px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(10,10,14,.82)}
 .ph{display:flex;align-items:center;gap:14px;padding:16px 24px;border-bottom:1px solid rgba(255,255,255,.1);
  font-family:'Russo One','Inter',sans-serif;font-style:italic;font-size:22px;letter-spacing:1px;color:#e6e6ee}
@@ -1092,6 +1159,7 @@ ${art ? `<div class="art" style="background-image:url('${art}')"></div>` : ""}
  <div class="tag">${esc(s.tagline)}</div>
 </div>
 <div class="month"><span>${MONTHS[month - 1].toUpperCase()}<b>${year}</b></span></div>
+${champion ? `<div class="champ">LAST MONTH'S CHAMPION: <b>${esc(champion)}</b></div>` : ""}
 
 <div class="panel stats">
  <div class="ph"><svg viewBox="0 0 30 30"><rect x="3" y="17" width="6" height="10" fill="${a}"/><rect x="12" y="11" width="6" height="16" fill="${a}"/><rect x="21" y="4" width="6" height="23" fill="${a}"/></svg>YOUR STATS</div>
@@ -1128,6 +1196,435 @@ ${art ? `<div class="art" style="background-image:url('${art}')"></div>` : ""}
 <div class="motto">${motto}</div>
 <div class="bar"><i></i><svg viewBox="0 0 210 70"><rect x="10" y="22" width="12" height="26" rx="3" fill="#8a8a96"/><rect x="24" y="10" width="16" height="50" rx="3" fill="#bcbcc8"/><rect x="40" y="31" width="130" height="8" fill="#9c9ca8"/><rect x="170" y="10" width="16" height="50" rx="3" fill="#bcbcc8"/><rect x="188" y="22" width="12" height="26" rx="3" fill="#8a8a96"/></svg><i></i></div>
 <div class="sig">PERFECTO</div>
+</body></html>`;
+}
+
+// ---------- coaching: what to train, milestones, nudges ----------
+
+const PAIRS = { chest: "Triceps", triceps: "Chest", back: "Biceps", biceps: "Back", shoulders: "Traps", traps: "Shoulders" };
+const MILESTONES = [100, 150, 200, 250, 300, 365, 400, 500, 600, 700, 800, 900, 1000];
+
+function daysBetween(a, b) {
+  return Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+}
+
+function lastTrainedMap(days, muscles) {
+  const last = {};
+  for (const d of Object.keys(days).sort()) {
+    const info = dayInfo(days[d]);
+    if (info.type === "gym") for (const m of info.muscles || []) last[m] = d;
+  }
+  const t = today();
+  return muscles.map((m) => ({ m, last: last[m] || null, ago: last[m] ? daysBetween(last[m], t) : Infinity }));
+}
+
+async function whatToTrain(env, chatId) {
+  const days = await getJSON(env, `${chatId}:days`, {});
+  const s = await getSettings(env, chatId);
+  const t = today();
+  const todayInfo = dayInfo(days[t]);
+  const list = lastTrainedMap(days, s.muscles).sort((x, y) => y.ago - x.ago);
+  if (!list.length) return "Add muscle groups in Settings first.";
+
+  const agoText = (x) => (x.ago === Infinity ? "not logged yet" : x.ago === 0 ? "today" : x.ago === 1 ? "yesterday" : `${x.ago} days ago`);
+  let lines = [];
+  if (todayInfo?.type === "gym") {
+    lines.push(`You already trained today${todayInfo.muscles?.length ? ` (${esc(todayInfo.muscles.join(", "))})` : ""}. Recover well.`);
+    lines.push("");
+    lines.push("<b>Next session:</b>");
+  } else {
+    lines.push("<b>What to train today</b>");
+  }
+  const top = list[0];
+  const partnerName = PAIRS[top.m.toLowerCase()];
+  const partner = partnerName && list.find((x) => x.m.toLowerCase() === partnerName.toLowerCase());
+  const pick = [top, partner].filter(Boolean);
+  lines.push(`${esc(pick.map((x) => x.m).join(" + "))}`);
+  lines.push(pick.map((x) => `Last ${esc(x.m.toLowerCase())}: ${agoText(x)}`).join("\n"));
+
+  const neglected = list.filter((x) => x.ago >= 8 && x.ago !== Infinity && !pick.includes(x));
+  if (neglected.length) {
+    lines.push("");
+    lines.push("<b>Falling behind:</b> " + neglected.map((x) => `${esc(x.m)} (${x.ago} days)`).join(", "));
+  }
+  return lines.join("\n");
+}
+
+// Runs after a gym day is logged: milestone badges and friend nudges.
+async function afterGymDay(env, chatId) {
+  const days = await getJSON(env, `${chatId}:days`, {});
+  const st = stats(days);
+  const before = parseInt((await env.GYM.get(`${chatId}:prev`)) || "0", 10);
+  const total = st.gymDays.length + before;
+
+  const reached = await getJSON(env, `${chatId}:milestones`, []);
+  const crossed = MILESTONES.filter((m) => total >= m && !reached.includes(m));
+  if (crossed.length) {
+    await env.GYM.put(`${chatId}:milestones`, JSON.stringify([...reached, ...crossed]));
+    await sendMilestone(env, chatId, crossed[crossed.length - 1]);
+  }
+
+  const hour = new Date(Date.now() + 5 * 3600 * 1000).getUTCHours();
+  if (hour < 7 || hour >= 22) return;
+  const myName = (await env.GYM.get(`${chatId}:name`)) || "Your friend";
+  for (const f of await getJSON(env, `${chatId}:friends`, [])) {
+    const fs = await getSettings(env, f);
+    if (fs.nudges === false) continue;
+    if ((await env.GYM.get(`${f}:nudged`)) === today()) continue;
+    const fdays = await getJSON(env, `${f}:days`, {});
+    if (dayInfo(fdays[today()])?.type === "gym") continue;
+    await env.GYM.put(`${f}:nudged`, today());
+    await send(env, f, `${esc(myName)} already trained today. You?`, { reply_markup: keyboard([[["Trained today", "g_today"], ["What to train", "g_what"]]]) });
+  }
+}
+
+async function sendMilestone(env, chatId, n) {
+  const s = await getSettings(env, chatId);
+  const name = (await env.GYM.get(`${chatId}:name`)) || "";
+  const caption = `<b>${n} workouts!</b> That's a milestone. Keep going.`;
+  if (env.CF_ACCOUNT_ID && env.CF_API_TOKEN) {
+    const art = s.art === "default" ? DEFAULT_ART : s.art ? await telegramImageDataUrl(env, s.art) : null;
+    const ok = await sendPicture(env, chatId, badgeHTML({ n, name, s, art }), 1080, 1080, caption, null);
+    if (ok) return;
+  }
+  return send(env, chatId, caption);
+}
+
+// ---------- weekly report and morning message (from the cron triggers) ----------
+
+async function morning(env, chatId) {
+  const s = await getSettings(env, chatId);
+  const t = today();
+  if (t.endsWith("-01")) {
+    const prevYm = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+    const board = await monthBoard(env, chatId, prevYm);
+    if (board.length > 1 && board[0].sessions > 0) {
+      await send(env, chatId, `<b>${MONTHS[+prevYm.slice(5) - 1]} champion: ${esc(board[0].name)}</b> with ${plural(board[0].sessions, "workout")}.\n\n` + boardText(board, chatId));
+    }
+  }
+  if (s.morning === false) return;
+  return send(env, chatId, await whatToTrain(env, chatId), { reply_markup: keyboard([[["Trained today", "g_today"], ["Menu", "g_menu"]]]) });
+}
+
+async function weeklyReport(env, chatId) {
+  const s = await getSettings(env, chatId);
+  if (s.weekly === false) return;
+  const days = await getJSON(env, `${chatId}:days`, {});
+  const t = today();
+  const from = new Date(Date.parse(t) - 6 * 86400000).toISOString().slice(0, 10);
+  const prevFrom = new Date(Date.parse(t) - 13 * 86400000).toISOString().slice(0, 10);
+  const inRange = (a, b) => Object.keys(days).filter((d) => d >= a && d < b && dayInfo(days[d]).type === "gym");
+  const week = inRange(from, "9999");
+  const prevWeek = inRange(prevFrom, from);
+  const minutes = week.reduce((n, d) => n + (dayInfo(days[d]).minutes || 0), 0);
+  const counts = {};
+  week.forEach((d) => (dayInfo(days[d]).muscles || []).forEach((m) => (counts[m] = (counts[m] || 0) + 1)));
+  const most = Object.entries(counts).sort((x, y) => y[1] - x[1])[0];
+  const missed = s.muscles.filter((m) => !counts[m]);
+
+  // PRs set this week
+  const lifts = await getJSON(env, `${chatId}:lifts`, []);
+  const best = (await env.GYM.get(`${chatId}:seeded`)) ? JSON.parse(JSON.stringify(HISTORY.prs)) : {};
+  const newPrs = [];
+  for (const l of lifts) {
+    const p = best[l.name];
+    const isPr = !p || l.kg > p.kg || (l.kg === p.kg && l.reps > p.reps);
+    if (isPr) { best[l.name] = l; if (l.date >= from) newPrs.push(l); }
+  }
+
+  const diff = week.length - prevWeek.length;
+  const lines = [
+    `<b>Weekly report</b> (${prettyDate(from)} to ${prettyDate(t)})`,
+    `Sessions: <b>${week.length}</b> (last week ${prevWeek.length}${diff ? `, ${diff > 0 ? "+" : ""}${diff}` : ""})`,
+  ];
+  if (minutes) lines.push(`Time in the gym: ${fmtMinutes(minutes)}`);
+  if (most) lines.push(`Most trained: ${esc(most[0])} (${most[1]}x)`);
+  if (newPrs.length) lines.push(`New PRs: ${newPrs.map((l) => `${esc(l.name)} ${l.kg} kg x ${l.reps}`).join(", ")}`);
+  if (week.length && missed.length) lines.push(`Not trained this week: ${esc(missed.join(", "))}`);
+  const friends = await getJSON(env, `${chatId}:friends`, []);
+  if (friends.length) {
+    const board = [];
+    for (const id of [chatId, ...friends]) {
+      const d = await getJSON(env, `${id}:days`, {});
+      board.push({ id, name: id === chatId ? "You" : (await env.GYM.get(`${id}:name`)) || "Friend", n: Object.keys(d).filter((x) => x >= from && dayInfo(d[x]).type === "gym").length });
+    }
+    board.sort((x, y) => y.n - x.n);
+    lines.push("", "<b>Friends this week</b>", ...board.map((b, i) => `${i + 1}. ${esc(b.name)}: ${b.n}`));
+  }
+  lines.push("", "Time for your weekly weigh-in?");
+  return send(env, chatId, lines.join("\n"), { reply_markup: keyboard([[["Log weight", "pg_w"], ["This month", "g_month"]]]) });
+}
+
+// ---------- leaderboard ----------
+
+async function monthBoard(env, chatId, ym) {
+  const ids = [chatId, ...(await getJSON(env, `${chatId}:friends`, []))];
+  const board = [];
+  for (const id of ids) {
+    const d = await getJSON(env, `${id}:days`, {});
+    const list = Object.keys(d).filter((x) => x.startsWith(ym) && dayInfo(d[x]).type === "gym");
+    board.push({
+      id,
+      name: (await env.GYM.get(`${id}:name`)) || "Friend",
+      sessions: list.length,
+      minutes: list.reduce((n, x) => n + (dayInfo(d[x]).minutes || 0), 0),
+    });
+  }
+  return board.sort((x, y) => y.sessions - x.sessions || y.minutes - x.minutes);
+}
+
+function boardText(board, chatId) {
+  return board.map((b, i) => `${i + 1}. ${esc(b.id === chatId ? `${b.name} (you)` : b.name)}: ${plural(b.sessions, "workout")}${b.minutes ? `, ${fmtMinutes(b.minutes)}` : ""}`).join("\n");
+}
+
+async function lastMonthChampion(env, chatId, ym) {
+  if (!(await getJSON(env, `${chatId}:friends`, [])).length) return "";
+  const prevYm = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+  const board = await monthBoard(env, chatId, prevYm);
+  return board[0]?.sessions ? board[0].name : "";
+}
+
+// ---------- progress: lifts, weight, photos ----------
+
+const PROGRESS_MENU = [
+  [["Lift chart", "pg_lift"], ["Weight chart", "pg_wchart"]],
+  [["Log weight", "pg_w"], ["Progress photo", "pg_photo"]],
+  [["Compare photos", "pg_cmp"]],
+  [["Back", "g_menu"]],
+];
+
+async function progressAction(env, chatId, data) {
+  const s = await getSettings(env, chatId);
+  if (data === "g_prog") return send(env, chatId, "<b>Progress</b>", { reply_markup: keyboard(PROGRESS_MENU) });
+
+  if (data === "pg_w") {
+    await env.GYM.put(`${chatId}:awaiting`, "weight");
+    return send(env, chatId, "Send your body weight in kg, for example <code>72.5</code>. Or send /cancel.");
+  }
+  if (data === "pg_photo") {
+    await env.GYM.put(`${chatId}:awaiting`, "photo");
+    return send(env, chatId, "Send a progress photo. Same spot, same light each time works best. Or send /cancel.");
+  }
+  if (data === "pg_cmp") {
+    const photos = await getJSON(env, `${chatId}:photos`, []);
+    if (photos.length < 2) return send(env, chatId, "You need at least 2 progress photos to compare.", { reply_markup: keyboard(PROGRESS_MENU) });
+    const first = photos[0], last = photos[photos.length - 1];
+    await tg(env, "sendMediaGroup", {
+      chat_id: chatId,
+      media: [
+        { type: "photo", media: first.file_id, caption: `Then: ${prettyDate(first.date)} ${first.date.slice(0, 4)}` },
+        { type: "photo", media: last.file_id, caption: `Now: ${prettyDate(last.date)} ${last.date.slice(0, 4)}` },
+      ],
+    });
+    return send(env, chatId, `${daysBetween(first.date, last.date)} days apart.`, { reply_markup: keyboard(PROGRESS_MENU) });
+  }
+  if (data === "pg_wchart") {
+    const w = await getJSON(env, `${chatId}:weights`, {});
+    const dates = Object.keys(w).sort();
+    if (dates.length < 2) return send(env, chatId, "Log your weight at least twice to see a chart. Tap Log weight.", { reply_markup: keyboard(PROGRESS_MENU) });
+    const pts = dates.map((d) => ({ label: prettyDate(d), value: w[d], note: `${w[d]}` }));
+    const change = Math.round((w[dates[dates.length - 1]] - w[dates[0]]) * 10) / 10;
+    const caption = `<b>Body weight</b>: ${w[dates[0]]} kg to ${w[dates[dates.length - 1]]} kg (${change > 0 ? "+" : ""}${change} kg)`;
+    return chartOrText(env, chatId, { title: "BODY WEIGHT", unit: "kg", points: pts, s }, caption);
+  }
+  if (data === "pg_lift") {
+    const names = await liftNames(env, chatId);
+    if (!names.length) return send(env, chatId, "No lifts logged yet. Send something like <code>bench 80 5</code>.", { reply_markup: keyboard(PROGRESS_MENU) });
+    const rows = [];
+    for (let i = 0; i < names.length; i += 2) rows.push(names.slice(i, i + 2).map((n, j) => [n, `lc_${i + j}`]));
+    rows.push([["Back", "g_prog"]]);
+    return send(env, chatId, "Which lift?", { reply_markup: keyboard(rows) });
+  }
+  if (data.startsWith("lc_")) {
+    const names = await liftNames(env, chatId);
+    const name = names[parseInt(data.slice(3), 10)];
+    if (!name) return progressAction(env, chatId, "pg_lift");
+    const lifts = (await getJSON(env, `${chatId}:lifts`, [])).filter((l) => l.name === name);
+    const byDate = {};
+    for (const l of lifts) {
+      const b = byDate[l.date];
+      if (!b || l.kg > b.kg || (l.kg === b.kg && l.reps > b.reps)) byDate[l.date] = l;
+    }
+    const pts = Object.keys(byDate).sort().map((d) => ({ label: prettyDate(d), value: byDate[d].kg, note: `${byDate[d].kg}x${byDate[d].reps}` }));
+    const hist = (await env.GYM.get(`${chatId}:seeded`)) && HISTORY.prs[name];
+    if (hist) pts.unshift({ label: "Before", value: hist.kg, note: `${hist.kg}x${hist.reps}` });
+    if (pts.length < 2) return send(env, chatId, `Only one ${esc(name)} entry so far (${pts[0].note}). Log it again next session to see the chart.`, { reply_markup: keyboard(PROGRESS_MENU) });
+    const gain = Math.round((pts[pts.length - 1].value - pts[0].value) * 10) / 10;
+    const fmt = (p) => p.note.replace("x", " kg x ");
+    const caption = `<b>${esc(name)}</b>: ${fmt(pts[0])} to ${fmt(pts[pts.length - 1])} (${gain >= 0 ? "+" : ""}${gain} kg)`;
+    return chartOrText(env, chatId, { title: `${name.toUpperCase()} PROGRESS`, unit: "kg", points: pts.slice(-20), s }, caption);
+  }
+  return send(env, chatId, "<b>Progress</b>", { reply_markup: keyboard(PROGRESS_MENU) });
+}
+
+async function liftNames(env, chatId) {
+  const lifts = await getJSON(env, `${chatId}:lifts`, []);
+  const prs = await getJSON(env, `${chatId}:prs`, {});
+  return [...new Set([...Object.keys(prs), ...lifts.map((l) => l.name)])].sort().slice(0, 20);
+}
+
+async function chartOrText(env, chatId, chart, caption) {
+  const kb = keyboard(PROGRESS_MENU);
+  if (env.CF_ACCOUNT_ID && env.CF_API_TOKEN) {
+    const ok = await sendPicture(env, chatId, chartHTML(chart), 1080, 1080, caption, kb);
+    if (ok) return;
+  }
+  return send(env, chatId, caption + "\n" + chart.points.map((p) => `${p.label}: ${p.note}`).join("\n"), { reply_markup: kb });
+}
+
+// Draws HTML to a picture and sends it. Pictures are cached by content.
+async function sendPicture(env, chatId, html, w, h, caption, kb) {
+  await tg(env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
+  const key = `img:${await sha256(html)}`;
+  let png = await env.GYM.get(key, "arrayBuffer");
+  png = png ? new Uint8Array(png) : await screenshot(env, html, w, h);
+  if (!png) return false;
+  await env.GYM.put(key, png, { expirationTtl: 60 * 60 * 24 * 30 });
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("caption", caption);
+  form.append("parse_mode", "HTML");
+  if (kb) form.append("reply_markup", JSON.stringify(kb));
+  form.append("photo", new Blob([png], { type: "image/png" }), "picture.png");
+  const json = await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form })).json();
+  return json.ok;
+}
+
+// ---------- picture templates: chart, badge, story ----------
+
+const HEAD = `<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Russo+One&display=swap" rel="stylesheet">`;
+
+function baseCSS(a, w, h) {
+  return `*{margin:0;padding:0;box-sizing:border-box}
+body{width:${w}px;height:${h}px;overflow:hidden;background:#060608;color:#e8e8ee;font-family:'Rajdhani','Inter',sans-serif;position:relative}
+.bg{position:absolute;inset:0;background:radial-gradient(800px 600px at 20% 0%, ${a}22, transparent 60%),radial-gradient(700px 600px at 100% 100%, ${a}18, transparent 60%),
+ repeating-linear-gradient(120deg, transparent 0 140px, rgba(255,255,255,.025) 140px 150px, transparent 150px 330px),linear-gradient(160deg,#0d0d12,#050507)}
+.ru{font-family:'Russo One','Inter',sans-serif;font-style:italic}
+.silver{background:linear-gradient(180deg,#fff 0%,#c9c9d4 45%,#7d7d8c 100%);-webkit-background-clip:text;color:transparent}`;
+}
+
+function chartHTML({ title, unit, points, s }) {
+  const a = s.accent;
+  const W = 960, H = 560, padL = 70, padR = 40, padT = 40, padB = 70;
+  const vals = points.map((p) => p.value);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const span = Math.max(hi - lo, 4);
+  lo = Math.floor(lo - span * 0.15); hi = Math.ceil(hi + span * 0.15);
+  const x = (i) => padL + (points.length === 1 ? 0 : (i * (W - padL - padR)) / (points.length - 1));
+  const y = (v) => padT + ((hi - v) * (H - padT - padB)) / (hi - lo);
+  const line = points.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join(" ");
+  const area = `${line} L${x(points.length - 1)} ${H - padB} L${x(0)} ${H - padB} Z`;
+  const ticks = 5;
+  let grid = "";
+  for (let i = 0; i <= ticks; i++) {
+    const v = lo + ((hi - lo) * i) / ticks;
+    grid += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="rgba(255,255,255,.08)"/><text x="${padL - 12}" y="${y(v) + 6}" text-anchor="end" fill="#8a8a96" font-size="18">${Math.round(v * 10) / 10}</text>`;
+  }
+  const step = Math.max(1, Math.ceil(points.length / 6));
+  const maxI = vals.indexOf(Math.max(...vals));
+  const dots = points.map((p, i) => {
+    const show = i === 0 || i === points.length - 1 || i === maxI;
+    const lbl = i % step === 0 || i === points.length - 1 ? `<text x="${x(i)}" y="${H - padB + 34}" text-anchor="middle" fill="#9a9aa8" font-size="18">${esc(p.label)}</text>` : "";
+    return `<circle cx="${x(i)}" cy="${y(p.value)}" r="${show ? 9 : 6}" fill="${show ? a : "#0b0b10"}" stroke="${a}" stroke-width="3"/>${show ? `<text x="${x(i)}" y="${y(p.value) - 20}" text-anchor="middle" fill="#fff" font-size="22" font-weight="700">${esc(p.note)}</text>` : ""}${lbl}`;
+  }).join("");
+  const first = points[0].value, last = points[points.length - 1].value;
+  const diff = Math.round((last - first) * 10) / 10;
+  return `${HEAD}<style>${baseCSS(a, 1080, 1080)}
+.t{position:absolute;left:60px;top:60px;font-size:64px}
+.sub{position:absolute;left:64px;top:150px;font-size:24px;letter-spacing:6px;color:#9a9aa8;font-weight:600}
+.box{position:absolute;left:60px;top:220px;width:960px;height:560px;border:1.5px solid rgba(255,255,255,.14);border-radius:16px;background:rgba(8,8,12,.8)}
+.row{position:absolute;left:60px;right:60px;top:820px;display:flex;gap:24px}
+.c{flex:1;border:1.5px solid rgba(255,255,255,.14);border-radius:14px;padding:22px 26px;background:rgba(8,8,12,.8)}
+.c .l{font-size:20px;letter-spacing:3px;color:#9a9aa8;font-weight:600}.c .v{font-size:44px;color:${a};margin-top:6px}
+.sig{position:absolute;right:64px;bottom:44px;font-size:24px;letter-spacing:3px;color:#7d7d8a}
+</style></head><body><div class="bg"></div>
+<div class="t ru silver">${esc(title)}</div><div class="sub">DISCIPLINE  •  CONSISTENCY  •  RESULTS</div>
+<div class="box"><svg width="960" height="560" font-family="Rajdhani,Inter"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}" stop-opacity=".35"/><stop offset="1" stop-color="${a}" stop-opacity="0"/></linearGradient></defs>
+${grid}<path d="${area}" fill="url(#g)"/><path d="${line}" fill="none" stroke="${a}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>${dots}</svg></div>
+<div class="row"><div class="c"><div class="l">START</div><div class="v ru">${first} ${unit}</div></div><div class="c"><div class="l">NOW</div><div class="v ru">${last} ${unit}</div></div><div class="c"><div class="l">CHANGE</div><div class="v ru">${diff > 0 ? "+" : ""}${diff} ${unit}</div></div></div>
+<div class="sig ru">PERFECTO</div></body></html>`;
+}
+
+function badgeHTML({ n, name, s, art }) {
+  const a = s.accent;
+  return `${HEAD}<style>${baseCSS(a, 1080, 1080)}
+.art{position:absolute;left:0;top:0;width:1080px;height:760px;background-size:cover;background-position:center 20%;filter:grayscale(1) brightness(.7);
+ -webkit-mask-image:linear-gradient(180deg,#000 30%,transparent 100%);mask-image:linear-gradient(180deg,#000 30%,transparent 100%)}
+.wrap{position:absolute;left:0;right:0;top:330px;text-align:center}
+.crown{width:120px;height:74px}
+.n{font-size:300px;line-height:1;color:${a};text-shadow:0 0 60px ${a}88}
+.w{font-size:72px;letter-spacing:10px;margin-top:6px}
+.nm{margin-top:34px;font-size:34px;letter-spacing:8px;color:#b8b8c6;font-weight:600}
+.m{position:absolute;left:0;right:0;bottom:70px;text-align:center;font-size:26px;letter-spacing:10px;color:#8b8b98;font-weight:600;font-style:italic}
+.ring{position:absolute;left:140px;top:240px;width:800px;height:800px;border-radius:50%;border:2px solid ${a}44}
+</style></head><body><div class="bg"></div>${art ? `<div class="art" style="background-image:url('${art}')"></div>` : ""}<div class="ring"></div>
+<div class="wrap"><svg class="crown" viewBox="0 0 74 46"><path d="M4 40 L10 12 L24 26 L37 4 L50 26 L64 12 L70 40 Z" fill="none" stroke="#d6d6e0" stroke-width="4" stroke-linejoin="round"/><rect x="6" y="40" width="62" height="5" fill="#d6d6e0"/></svg>
+<div class="n ru">${n}</div><div class="w ru silver">WORKOUTS</div><div class="nm">${esc((name || "").toUpperCase())}  •  ${prettyDate(today()).toUpperCase()} ${today().slice(0, 4)}</div></div>
+<div class="m">${esc(s.motto).replace("\n", " ")}</div></body></html>`;
+}
+
+function storyHTML(args) {
+  const { year, month, settings: s, sessions, total, streak, art, minutesMonth = 0, champion = "" } = args;
+  const { a, rows, consistency, regions, cells, legend, placeList, motto } = calParts(args);
+  const ch = rows > 5 ? 96 : 114;
+  return `${HEAD}<style>${baseCSS(a, 1080, 1920)}
+.art{position:absolute;left:0;top:0;width:1080px;height:820px;background-size:cover;background-position:center 15%;filter:grayscale(1) brightness(.85);
+ -webkit-mask-image:linear-gradient(180deg,#000 45%,transparent 100%);mask-image:linear-gradient(180deg,#000 45%,transparent 100%)}
+.head{position:absolute;left:0;right:0;top:${art ? 440 : 150}px;text-align:center}
+.crown{width:80px;height:50px}
+.title{font-size:124px;line-height:1;letter-spacing:4px}
+.tag{margin-top:16px;font-size:22px;letter-spacing:9px;color:#b9b9c6;font-weight:600;font-style:italic;white-space:pre}
+.month{margin:22px auto 0;display:inline-block;padding:10px 40px;border:1.5px solid rgba(255,255,255,.18);transform:skewX(-18deg)}
+.month span{display:inline-block;transform:skewX(18deg);font-size:34px;letter-spacing:2px;color:#d6d6e0}.month b{color:${a};font-weight:400;margin-left:12px}
+.champ{margin-top:12px;font-size:20px;letter-spacing:2px;color:#9a9aa8;font-weight:600}.champ b{color:${a}}
+.main{position:absolute;left:40px;right:40px;top:${art ? 800 : 560}px;display:flex;flex-direction:column;gap:24px}
+.cal{width:1000px;border:1.5px solid rgba(255,255,255,.14);border-radius:14px;overflow:hidden;background:rgba(6,6,9,.88)}
+.wd{display:grid;grid-template-columns:repeat(7,1fr);height:56px;border-bottom:1px solid rgba(255,255,255,.12)}
+.wd div{display:flex;align-items:center;justify-content:center;font-size:22px;color:#d8d8e2;border-right:1px solid rgba(255,255,255,.08)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:${ch}px}
+.cell{border-right:1px solid rgba(255,255,255,.08);border-bottom:1px solid rgba(255,255,255,.08);position:relative;padding:8px 10px}
+.cell.done{background:linear-gradient(180deg,${a}14,transparent)}.cell.today{box-shadow:inset 0 0 0 2px ${a}}
+.num{font-size:24px;font-weight:600;color:#e4e4ec}
+.mark{position:absolute;left:0;right:0;top:${rows > 5 ? 30 : 38}px;display:flex;flex-direction:column;align-items:center}
+.chk{width:30px;height:30px}.mus{text-align:center;line-height:1.05;margin-top:3px;max-width:100%;padding:0 4px}
+.mus b,.mus span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mus b{font-size:18px;font-weight:700;color:#f2f2f6}.mus span{font-size:15px;color:#a8a8b4}
+.mark.rest{top:48px;font-size:16px;letter-spacing:3px;color:#7d7d8a;font-weight:700}
+.stats{display:flex;gap:20px}
+.st{flex:1;border:1.5px solid rgba(255,255,255,.14);border-radius:14px;padding:18px 22px;background:rgba(8,8,12,.85)}
+.st .l{font-size:19px;letter-spacing:3px;color:#9a9aa8;font-weight:600}.st .v{font-size:44px;color:${a};margin-top:4px}
+.st .x{font-size:18px;color:#8a8a96;font-weight:600}
+.bottom{display:flex;gap:20px;align-items:stretch;height:200px}
+.panel{border:1.5px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(8,8,12,.85);padding:16px 20px}
+.bodies{display:flex;gap:4px}.body{width:96px;height:192px}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;align-content:center}
+.lg{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:600;color:#cfcfd8}.lg i{width:12px;height:12px;border-radius:50%;display:block}
+.pls .h{font-size:20px;letter-spacing:3px;color:#d6d6e0;margin-bottom:8px}
+.pl{display:flex;align-items:center;gap:10px;font-size:20px;font-weight:600;color:#dcdce4;padding:3px 0}
+.pl i{width:9px;height:9px;border-radius:50%;background:${a};flex:none}.pl span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pl em{font-style:normal;color:${a}}
+.motto{position:absolute;left:0;right:0;bottom:30px;text-align:center;font-size:24px;letter-spacing:10px;color:#9a9aa8;font-weight:600;font-style:italic}
+.motto div{display:inline}.motto div+div:before{content:"  "}
+</style></head><body><div class="bg"></div>
+${art ? `<div class="art" style="background-image:url('${art}')"></div>` : ""}
+<div class="head"><svg class="crown" viewBox="0 0 74 46"><path d="M4 40 L10 12 L24 26 L37 4 L50 26 L64 12 L70 40 Z" fill="none" stroke="#bdbdc9" stroke-width="4" stroke-linejoin="round"/><rect x="6" y="40" width="62" height="5" fill="#bdbdc9"/></svg>
+ <div class="title ru silver">${esc(s.title)}</div><div class="tag">${esc(s.tagline)}</div>
+ <div class="month ru"><span>${MONTHS[month - 1].toUpperCase()}<b>${year}</b></span></div>
+ ${champion ? `<div class="champ">LAST MONTH'S CHAMPION: <b>${esc(champion)}</b></div>` : ""}</div>
+<div class="main">
+<div class="cal"><div class="wd ru">${["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map((d) => `<div>${d}</div>`).join("")}</div><div class="grid">${cells}</div></div>
+<div class="stats">
+ <div class="st"><div class="l">WORKOUTS</div><div class="v ru">${sessions} / ${s.goal}</div></div>
+ <div class="st"><div class="l">CONSISTENCY</div><div class="v ru">${consistency}%</div>${minutesMonth ? `<div class="x">${Math.floor(minutesMonth / 60)}h ${minutesMonth % 60}m in gym</div>` : ""}</div>
+ <div class="st"><div class="l">ALL TIME</div><div class="v ru">${total}</div><div class="x">streak ${streak} wk</div></div>
+</div>
+<div class="bottom">
+ <div class="panel bodies">${bodySVG(regions, a, "front")}${bodySVG(regions, a, "back")}</div>
+ <div class="panel legend" style="flex:1">${legend}</div>
+ ${placeList ? `<div class="panel pls" style="flex:1.2"><div class="h ru">PLACES</div>${placeList}</div>` : ""}
+</div>
+</div>
+<div class="motto">${motto}</div>
 </body></html>`;
 }
 
