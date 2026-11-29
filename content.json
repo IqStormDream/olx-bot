@@ -1,6 +1,6 @@
 {
-  "updated": "29 Nov 2026, 01:00",
-  "best_today": "Perfectorising: the 'First to react loses' challenge with your dad at the shop. It has the biggest views of the week and nobody in Uzbekistan has done a shop version yet.",
+  "updated": "29 Nov 2026, 09:00",
+  "best_today": "Perfectorising: the 'I feel like I haven't done much this year' recap on Coming Up Roses. It is rising this week, you can film it alone from clips you already have (gym, shop, life), and it fits the end of the year perfectly.",
   "menus": {
     "main": {
       "text": "What do you need?",
@@ -86,71 +86,71 @@
     "uz": {
       "title": "Uzbek trending ad reels",
       "back": "regant",
-      "intro": "No fresh viral Uzbek ad Reels with public links turned up today. Uzbek trend data isn't published anywhere I can read, so this section stays thin. Useful local notes instead:",
+      "intro": "No viral Uzbek ad Reels with public Instagram links turned up today. Uzbek trend data isn't published anywhere I can read, so this section stays thin. Fresh local notes instead:",
       "items": [
         {
-          "title": "Uzbek-language ads beat Russian ones",
+          "title": "Leads in Uzbekistan come through Telegram more than Instagram DMs",
           "link": "",
-          "note": "Agencies in Tashkent report much higher click rates for ads in Uzbek than in Russian. For Regant: voice-over and on-screen text in Uzbek, Russian only in the caption."
+          "note": "A Tashkent agency (Tipa, updated 28 Nov) says most leads end up in Telegram, and Uzbek or bilingual captions get 30-50% more clicks. For Regant: put the Telegram contact and phone number on screen at the end of every Reel, caption in Uzbek first, Russian second."
         },
         {
-          "title": "The Competition Committee now checks Instagram ads daily",
+          "title": "Short Reels with a 'message us' goal beat reach-only ads",
           "link": "",
-          "note": "They are fining bloggers and businesses for ads that break the advertising law. For Regant: always show real prices and real products, and don't promise what you can't prove."
+          "note": "Same agency: 15-22 second vertical Reels with a messages or lead goal work better than paying only for reach. For Regant: one product, one price, one line like 'Profile pipe cut to size, delivery today. Write to us.' Also keep the Yandex Maps and Google Maps listing updated with photos."
         }
       ]
     },
     "world": {
       "title": "Worldwide trending reels",
       "back": "regant",
-      "intro": "Viral Reels and formats worldwide, with a way to turn each into a Regant ad:",
+      "intro": "Viral Reel formats worldwide this week, with a way to turn each into a Regant ad:",
       "items": [
         {
-          "title": "Mastercard x Messi 'Priceless' (1.4B views, one of the most-viewed Reels ever)",
-          "link": "https://www.instagram.com/reel/DKw2J6TMZd7/",
-          "note": "For Regant: 'Gate for your house: 4 million so'm. Your family feeling safe: priceless.' Same structure, your products."
+          "title": "'Dear Santa, I'm a size...' text joke (45K views)",
+          "link": "https://www.instagram.com/reel/DfSiCRHofa5/",
+          "note": "For Regant: text on screen 'Dear Santa, I'm a size: 40x40 profile pipe, 6 meters, cut to size, delivered tomorrow.' End: 'Santa is busy. Regant isn't.' New Year is close, so this fits Uzbekistan too."
         },
         {
-          "title": "Hook: 'Don't let a fanatic see this' (3.1M views)",
-          "link": "https://www.instagram.com/reel/DfNcUDYCOQ6/",
-          "note": "For Regant: 'Don't let your builder see this price', then show your best price on rebar or profile pipe."
+          "title": "Slow festive walk-through (18K views)",
+          "link": "https://www.instagram.com/reel/DfkZwmpxFPd/",
+          "note": "A slow walk through a space, no jokes, ending with 'comment SHOP'. For Regant: one slow walk past the rebar, pipes and sheet metal in the shop, end with text 'Comment PRICE and we send today's price list.'"
         },
         {
-          "title": "Closing the door prank (3.4M views)",
-          "link": "https://www.instagram.com/reel/DezTUhdoA8S/",
-          "note": "For Regant: a worker runs to grab the last sheet of metal and you 'close' the shop gate on him. End: 'Don't be late, stock ends fast.'"
+          "title": "Blue Danube chore ballet (13K views, rising again)",
+          "link": "https://www.instagram.com/reel/Dfj5jPvzqgB/",
+          "note": "Doing a boring task like a ballet to the Blue Danube Waltz. For Regant: the cutting machine and a worker stacking sheet metal, cut to the beat of the waltz. Text: 'Cutting to size, done with style.'"
         },
         {
-          "title": "POV: you're the villain but... (3M views)",
-          "link": "https://www.instagram.com/reel/Dfvme1eOASy/",
-          "note": "For Regant: villain lip-sync as 'the shop that sells thin metal as thick'. End: 'We're not that shop. We measure in front of you.'"
+          "title": "Black Friday story reveal (425K views, TikTok only so far)",
+          "link": "",
+          "note": "Clips with no text until the last frame shows the discount, date and a keyword. For Regant: shots of the shop, then the last frame 'Until 5 December: free cutting on all profile pipe. Say REGANT.' Only post it if the offer is real."
         }
       ]
     },
     "office": {
       "title": "Office videos, text only",
       "back": "regant",
-      "intro": "Film in the office: a calm shot (desk, calculator, phone ringing, window to the bazaar), add one strong line of on-screen text and a trending sound.",
+      "intro": "Film in the office: a calm shot (desk, calculator, phone ringing, window to the bazaar), add strong on-screen text and the trending sound.",
       "items": [
         {
-          "title": "'While they're out partying btw' text format",
-          "link": "https://www.instagram.com/reel/DfKbY5JCRzl/",
-          "note": "Shot: you at the office desk at night, lamp on. Text: 'While everyone's out partying, we're preparing your order for 7am delivery.'"
+          "title": "'I feel like I haven't done much this year' (480K views)",
+          "link": "https://www.instagram.com/reel/DfnKK0av0w-/",
+          "note": "Shot: you at the office desk, then fast clips labelled by month (a gate leaving, a roof job, the truck loading). Text: 'I feel like we haven't done much this year.' Then: 'January: ...', 'March: ...' with real jobs from each month. Sound: Coming Up Roses."
         },
         {
-          "title": "'Don't let a fanatic see this' hook (3.1M views)",
-          "link": "https://www.instagram.com/reel/DfNcUDYCOQ6/",
-          "note": "Shot: the price list on the office screen. Text: 'Don't let other metal shops see this price list.' Then a slow scroll."
+          "title": "'Dear Santa, I'm a size...' text joke",
+          "link": "https://www.instagram.com/reel/DfSiCRHofa5/",
+          "note": "Shot: the price list on the office screen, slow zoom. Text: 'Dear Santa, I'm a size: 12 mm rebar, 2 tons, delivered before New Year.' Second line: 'Or just call Regant.'"
         },
         {
-          "title": "POV text over a ringing phone",
-          "link": "",
-          "note": "Shot: office phone ringing, operator picks up. Text: 'POV: you called 5 metal shops at 8pm and only one picked up.'"
+          "title": "'Nobody cares what you wear to...' line",
+          "link": "https://www.instagram.com/p/DfwinAwtmA5/embed/",
+          "note": "Shot: a few quick clips of you at the desk in different work clothes, window to the bazaar behind you. Text: 'Nobody cares what you wear to the temir bozor. They care if the metal is the real thickness.'"
         },
         {
-          "title": "3-line list on a static shot",
-          "link": "",
-          "note": "Shot: the office window with the bazaar outside. Text, one line every 2 seconds: '3 signs your metal supplier is cheating you: 1. No weighing in front of you. 2. Price changes at delivery. 3. No receipt.' End: 'We do all 3 right.'"
+          "title": "'5 stages of being...' title text",
+          "link": "https://www.instagram.com/reel/DeweozVRBpC/embed/",
+          "note": "Shot: the office phone on the desk, a hand picks it up. Text, one line every 2 seconds: '5 stages of calling a metal shop: 1. How much is rebar? 2. That's too much. 3. Can you cut it? 4. Can you deliver today? 5. Okay, I'm coming.'"
         }
       ]
     },
@@ -160,31 +160,31 @@
       "intro": "",
       "items": [
         {
-          "title": "Housewife, Tate McRae",
-          "link": "https://www.instagram.com/explore/search/keyword/?q=Housewife%20Tate%20McRae",
-          "note": "The most-used Reels song this month. Use it for a 'dream house' reveal: empty plot, then metal frame, gate and roof made from Regant metal."
+          "title": "Coming Up Roses, Harry Styles",
+          "link": "https://www.instagram.com/reels/audio/1969670177763370/",
+          "note": "Rising this week and the sound behind the 'I haven't done much this year' recap trend. For Regant: a year recap of real jobs (gates, roofs, deliveries) with one month label per clip, ending with 'Thank you for 2026.'"
         }
       ]
     },
     "easy": {
       "title": "Easy to make",
       "back": "perfecto",
-      "intro": "Quick to film alone, still trending:",
+      "intro": "Quick to film alone, rising this week:",
       "items": [
         {
-          "title": "Bicep heart flex (5.3M views)",
-          "link": "https://www.instagram.com/reel/DfPiPPyyeLf/",
-          "note": "Flex one bicep, make a heart against it. Your version: do it in the gym, then cut to you lifting a rebar bundle at the bazaar. Text: 'Gym gains vs real gains'. Worth it: 4/5"
+          "title": "'I feel like I haven't done much this year' (480K views)",
+          "link": "https://www.instagram.com/reel/DfnKK0av0w-/",
+          "note": "Text on screen, then one clip per month. Your version: 'I feel like I haven't done much this year', then gym PRs, shop days, trips, funny moments with your dad. Lesson in the caption: small days add up. Worth it: 5/5"
         },
         {
-          "title": "How dudes act after putting on a skull cap (329K views)",
-          "link": "https://www.instagram.com/reel/De9_-b3y3uf/",
-          "note": "Put on a beanie and suddenly act like a different person. Your version: 'How I act after putting on the work jacket at my dad's shop'. Worth it: 3/5"
+          "title": "'Don't let a fanatic see this' text hook (1M views, still rising)",
+          "link": "https://www.instagram.com/reel/DfpvVyjPNO6/",
+          "note": "Your version: 'Don't let my gym coach see what I eat at the bazaar', then you with a samsa and a big plov at lunch. Worth it: 4/5"
         },
         {
-          "title": "'Don't let a fanatic see this' text hook (3.1M views)",
-          "link": "https://www.instagram.com/reel/DfNcUDYCOQ6/",
-          "note": "Your version: 'Don't let my dad see this', then you skipping work to film content. Lesson in the caption. Worth it: 4/5"
+          "title": "'My coffee sounded weird this morning'",
+          "link": "https://www.instagram.com/reel/DfNOAfKJRL7/embed/",
+          "note": "Stir a drink and a Christmas song plays until you take the spoon out. Your version: stir your pre-workout shaker and the song only plays while you stir. Text: 'My pre-workout sounded weird today.' Worth it: 3/5"
         }
       ]
     },
@@ -194,19 +194,19 @@
       "intro": "Needs a second person, props or timing, but has the biggest numbers:",
       "items": [
         {
-          "title": "First to react loses challenge (8.8M views)",
-          "link": "https://www.instagram.com/reel/DaBgDbpRy0h/",
-          "note": "Back to back with a friend; whoever reacts first loses. Your version: vs the operator or your dad at the shop. Funny family dynamic means huge reach. Worth it: 5/5"
+          "title": "First to react loses challenge (4.4M views, still rising)",
+          "link": "https://www.instagram.com/reel/DaMJqcSgQHy/",
+          "note": "Back to back with someone; whoever reacts first loses, to the Blue Danube Waltz. Your version: vs your dad in the shop office. If you haven't filmed it yet, do it this week before it fades. Worth it: 5/5"
         },
         {
-          "title": "Closing the door prank (3.4M views)",
-          "link": "https://www.instagram.com/reel/DezTUhdoA8S/",
-          "note": "Tell a friend to run through a door and pretend to close it. Needs perfect timing and a good reaction. Worth it: 4/5"
-        },
-        {
-          "title": "Blindfold 'If You're Happy and You Know It' (1.1M views)",
+          "title": "Blindfold 'If You're Happy and You Know It' (1.1M views, new)",
           "link": "https://www.instagram.com/reel/Df75UFJhiP_/",
-          "note": "Blindfolded, hit a pan with a bottle on the beat. Your version: hit a metal pipe at the shop for a louder, funnier sound. Worth it: 4/5"
+          "note": "Blindfolded, hit a pan with a bottle on the beat. Your version: a friend guides you to hit a metal pipe at the shop; the sound is louder and funnier. Worth it: 4/5"
+        },
+        {
+          "title": "'Housewife' duo routine (190K Reels in two weeks)",
+          "link": "https://www.instagram.com/reel/De2dH0ZoZqY/?utm_source=ig_embed&utm_campaign=loading",
+          "note": "Two people do a synced routine to Housewife by Tate McRae. Your version: you and a gym friend do it with dumbbells as props. Needs practice and timing, and the song is peaking now, so do it soon or skip it. Worth it: 3/5"
         }
       ]
     }
