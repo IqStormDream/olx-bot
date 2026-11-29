@@ -33,6 +33,7 @@ const DEFAULTS = {
   ],
   art: "default",
   notes: {},
+  places: [],
 };
 
 // The character from your design. Replace it any time with Settings > Side picture.
@@ -49,13 +50,14 @@ const GYM_MENU = [
   [["Log a lift", "g_lift"], ["Add a missed day", "g_missed"]],
   [["This month", "g_month"], ["My PRs", "g_prs"]],
   [["Fix a mistake", "g_fix"], ["Settings", "g_settings"]],
+  [["Friends", "g_friends"]],
 ];
 
 const SETTINGS_MENU = [
   [["Monthly goal", "s_goal"], ["Goals list", "s_goals"]],
   [["Muscle groups", "s_muscles"], ["Notes", "s_note"]],
   [["Title and motto", "s_text"], ["Color", "s_color"]],
-  [["Side picture", "s_art"]],
+  [["Places", "s_places"], ["Side picture", "s_art"]],
   [["Back", "g_menu"]],
 ];
 
@@ -113,7 +115,7 @@ async function handle(update, env) {
   if (update.message) {
     const msg = update.message;
     const chatId = msg.chat.id;
-    await rememberChat(env, chatId);
+    await rememberChat(env, chatId, msg.from);
     const text = (msg.text || "").trim();
 
     if (text.startsWith("/")) {
@@ -134,9 +136,11 @@ async function handle(update, env) {
   const msgId = cq.message.message_id;
   const data = cq.data;
   await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
-  await rememberChat(env, chatId);
+  await rememberChat(env, chatId, cq.from);
 
   if (data === "g_menu") return showMenu(env, chatId);
+  if (data.startsWith("pl_")) return pickPlace(env, chatId, msgId, data.slice(3));
+  if (/^(g_friends|fc_|fa_|fy_|fn_|fr_|fp_|fcal_|frm_|fx_)/.test(data)) return friendsAction(env, chatId, data);
   if (data === "g_today") return startPicker(env, chatId, today());
   if (data === "g_missed") return showMissed(env, chatId);
   if (data.startsWith("md_")) return startPicker(env, chatId, data.slice(3));
@@ -152,7 +156,7 @@ async function handle(update, env) {
     await send(env, chatId, await undoLift(env, chatId));
     return showMenu(env, chatId);
   }
-  if (data === "g_settings" || /^(s|gt|ga|gr|gd|mr|ma|sc|ar|nc|tx)_/.test(data)) {
+  if (data === "g_settings" || /^(s|gt|ga|gr|gd|mr|ma|sc|ar|nc|tx|pa|prm)_/.test(data)) {
     return settingsAction(env, chatId, msgId, data);
   }
 
@@ -203,13 +207,18 @@ function dayInfo(v) {
   return typeof v === "string" ? { type: v, muscles: [] } : v;
 }
 
-async function rememberChat(env, chatId) {
+async function rememberChat(env, chatId, from) {
   const chats = JSON.parse((await env.GYM.get("chats")) || "[]");
+  const isOwner = chats.length === 0 || chats[0] === chatId;
   if (!chats.includes(chatId)) {
     chats.push(chatId);
     await env.GYM.put("chats", JSON.stringify(chats));
   }
-  if (!(await env.GYM.get(`${chatId}:seeded`))) {
+  if (from?.first_name && (await env.GYM.get(`${chatId}:name`)) !== from.first_name) {
+    await env.GYM.put(`${chatId}:name`, from.first_name.slice(0, 30));
+  }
+  // Your history from before the bot belongs only to you (the first user), not to friends.
+  if (isOwner && !(await env.GYM.get(`${chatId}:seeded`))) {
     const prs = await getJSON(env, `${chatId}:prs`, {});
     for (const [name, pr] of Object.entries(HISTORY.prs)) if (!prs[name]) prs[name] = pr;
     await env.GYM.put(`${chatId}:prs`, JSON.stringify(prs));
@@ -281,20 +290,48 @@ async function togglePicker(env, chatId, msgId, arg) {
   const s = await getSettings(env, chatId);
 
   if (arg === "done" || arg === "skip") {
-    const muscles = arg === "skip" ? [] : s.muscles.filter((m) => pending.muscles.includes(m));
-    const days = await setDay(env, chatId, pending.date, { type: "gym", muscles });
-    await env.GYM.delete(`${chatId}:pending`);
+    pending.muscles = arg === "skip" ? [] : s.muscles.filter((m) => pending.muscles.includes(m));
+    await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
     await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } });
-    const st = stats(days);
-    const what = muscles.length ? ` (${muscles.join(", ")})` : "";
-    await send(env, chatId, `Logged ${pending.date === today() ? "today" : prettyDate(pending.date)} as a gym day${esc(what)}.\nThis month: ${st.thisMonth.length} / ${s.goal}. This week: ${plural(st.thisWeek.length, "session")}.\nWeekly streak: ${plural(st.streak, "week")} in a row.`);
-    return showMenu(env, chatId);
+    return send(env, chatId, "Where did you train?", { reply_markup: placeKeyboard(s.places) });
   }
 
   const m = s.muscles[parseInt(arg, 10)];
   if (m) pending.muscles = pending.muscles.includes(m) ? pending.muscles.filter((x) => x !== m) : [...pending.muscles, m];
   await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
   return tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
+}
+
+function placeKeyboard(places) {
+  const rows = [];
+  for (let i = 0; i < places.length; i += 2) rows.push(places.slice(i, i + 2).map((p, j) => [p, `pl_${i + j}`]));
+  rows.push([["New place", "pl_new"], ["Skip", "pl_skip"]]);
+  return keyboard(rows);
+}
+
+async function pickPlace(env, chatId, msgId, arg) {
+  const pending = await getJSON(env, `${chatId}:pending`, null);
+  if (!pending) return showMenu(env, chatId);
+  const s = await getSettings(env, chatId);
+  await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+  if (arg === "new") {
+    await env.GYM.put(`${chatId}:awaiting`, "place_new");
+    return send(env, chatId, "Send the name of the place, for example <code>Fitness Park Chilonzor</code>. I'll remember it for next time.");
+  }
+  return finishDay(env, chatId, pending, arg === "skip" ? "" : s.places[parseInt(arg, 10)] || "");
+}
+
+async function finishDay(env, chatId, pending, place) {
+  const s = await getSettings(env, chatId);
+  const info = { type: "gym", muscles: pending.muscles || [] };
+  if (place) info.place = place;
+  const days = await setDay(env, chatId, pending.date, info);
+  await env.GYM.delete(`${chatId}:pending`);
+  const st = stats(days);
+  const what = info.muscles.length ? ` (${info.muscles.join(", ")})` : "";
+  const where = place ? ` at ${place}` : "";
+  await send(env, chatId, `Logged ${pending.date === today() ? "today" : prettyDate(pending.date)} as a gym day${esc(what + where)}.\nThis month: ${st.thisMonth.length} / ${s.goal}. This week: ${plural(st.thisWeek.length, "session")}.\nWeekly streak: ${plural(st.streak, "week")} in a row.`);
+  return showMenu(env, chatId);
 }
 
 async function showMissed(env, chatId) {
@@ -396,6 +433,7 @@ const PROMPTS = {
   goal: "Send your monthly workout goal as a number, for example <code>14</code>.",
   goal_add: "Send the new goal, for example <code>Bench 100 kg by March</code>.",
   muscle: "Send the name of the muscle group to add, for example <code>Glutes</code>.",
+  place: "Send the name of the place to add, for example <code>Fitness Park Chilonzor</code>.",
   note: "Send the note for this month. It shows in the Notes box on the calendar.",
   title: "Send the new title (top of the picture), for example <code>GYM LOG</code>.",
   tagline: "Send the new line under the title, for example <code>DISCIPLINE • CONSISTENCY • RESULTS</code>.",
@@ -484,6 +522,18 @@ async function settingsAction(env, chatId, msgId, data) {
     return settingsAction(env, chatId, msgId, "s_muscles");
   }
   if (data === "ma_") return ask(env, chatId, "muscle");
+  if (data === "s_places") {
+    const rows = s.places.map((p, i) => [[`Remove ${p}`.slice(0, 60), `prm_${i}`]]);
+    rows.push([["Add a place", "pa_"]]);
+    rows.push([["Back", "g_settings"]]);
+    return send(env, chatId, s.places.length ? `Your places:\n${esc(s.places.join("\n"))}` : "No places yet. Add the gyms you usually go to.", { reply_markup: keyboard(rows) });
+  }
+  if (data.startsWith("prm_")) {
+    s.places.splice(parseInt(data.slice(4), 10), 1);
+    await saveSettings(env, chatId, s);
+    return settingsAction(env, chatId, msgId, "s_places");
+  }
+  if (data === "pa_") return ask(env, chatId, "place");
   return showMenu(env, chatId);
 }
 
@@ -502,6 +552,21 @@ async function handleAnswer(env, chatId, what, msg) {
   const s = await getSettings(env, chatId);
   const text = (msg.text || "").trim();
   let reply;
+
+  if (what === "place_new") {
+    if (!text) return send(env, chatId, "Send the place name as text, or /cancel.");
+    const name = text.slice(0, 30);
+    if (!s.places.includes(name)) s.places.push(name);
+    await saveSettings(env, chatId, s);
+    await env.GYM.delete(`${chatId}:awaiting`);
+    const pending = await getJSON(env, `${chatId}:pending`, null);
+    if (!pending) return showMenu(env, chatId);
+    return finishDay(env, chatId, pending, name);
+  }
+  if (what === "friend_code") {
+    await env.GYM.delete(`${chatId}:awaiting`);
+    return addFriendByCode(env, chatId, text);
+  }
 
   if (what === "art") {
     const photo = msg.photo?.[msg.photo.length - 1];
@@ -523,6 +588,10 @@ async function handleAnswer(env, chatId, what, msg) {
     const name = text.slice(0, 16);
     if (!s.muscles.includes(name)) s.muscles.push(name);
     reply = `${esc(name)} added.`;
+  } else if (what === "place") {
+    const name = text.slice(0, 30);
+    if (!s.places.includes(name)) s.places.push(name);
+    reply = `${esc(name)} added to your places.`;
   } else if (what === "note") {
     s.notes = { ...s.notes, [today().slice(0, 7)]: text.slice(0, 300) };
     reply = "Note saved for this month.";
@@ -540,26 +609,45 @@ async function handleAnswer(env, chatId, what, msg) {
 
 // ---------- calendar picture ----------
 
-async function sendCalendar(env, chatId, ym) {
-  const days = await getJSON(env, `${chatId}:days`, {});
-  const s = await getSettings(env, chatId);
+// ownerId: whose gym log to draw. toChat: who receives it (different when viewing a friend).
+async function sendCalendar(env, ownerId, ym, toChat = ownerId) {
+  const chatId = toChat;
+  const friend = ownerId !== toChat;
+  const days = await getJSON(env, `${ownerId}:days`, {});
+  const s = await getSettings(env, ownerId);
   const [y, m] = ym.split("-").map(Number);
   const st = stats(days);
-  const before = parseInt((await env.GYM.get(`${chatId}:prev`)) || "0", 10);
+  const before = parseInt((await env.GYM.get(`${ownerId}:prev`)) || "0", 10);
   const monthDays = {};
   for (const d of Object.keys(days)) if (d.startsWith(ym)) monthDays[+d.slice(8)] = dayInfo(days[d]);
   const sessions = Object.values(monthDays).filter((v) => v.type === "gym").length;
   const isNow = ym === today().slice(0, 7);
 
-  let caption = `<b>${MONTHS[m - 1]} ${y}</b>: ${sessions} / ${s.goal} workouts`;
+  // recent places: newest first, with how many times this month
+  const places = [];
+  for (const d of Object.keys(days).sort().reverse()) {
+    const p = dayInfo(days[d]).place;
+    if (p && !places.some((x) => x.name === p)) places.push({ name: p, count: 0 });
+    if (places.length >= 4) break;
+  }
+  for (const v of Object.values(monthDays)) {
+    const hit = places.find((x) => x.name === v.place);
+    if (hit) hit.count++;
+  }
+
+  const name = friend ? (await env.GYM.get(`${ownerId}:name`)) || "Friend" : "";
+  let caption = `${friend ? `<b>${esc(name)}</b> | ` : ""}<b>${MONTHS[m - 1]} ${y}</b>: ${sessions} / ${s.goal} workouts`;
   if (isNow) caption += `\nThis week: ${st.thisWeek.length}. Weekly streak: ${plural(st.streak, "week")}.`;
   caption += `\nTotal all time: ${st.gymDays.length + before}` + (before ? ` (${before} before the bot).` : ".");
+  if (places.length) caption += `\nRecent places: ${esc(places.map((p) => p.name).join(", "))}.`;
 
   const prev = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
   const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
-  const nav = [[[`< ${MONTHS[+prev.slice(5) - 1].slice(0, 3)}`, `cal_${prev}`]]];
-  if (next <= today().slice(0, 7)) nav[0].push([`${MONTHS[+next.slice(5) - 1].slice(0, 3)} >`, `cal_${next}`]);
-  nav.push([["Menu", "g_menu"]]);
+  const calCb = (x) => (friend ? `fcal_${ownerId}_${x}` : `cal_${x}`);
+  const nav = [[[`< ${MONTHS[+prev.slice(5) - 1].slice(0, 3)}`, calCb(prev)]]];
+  if (next <= today().slice(0, 7)) nav[0].push([`${MONTHS[+next.slice(5) - 1].slice(0, 3)} >`, calCb(next)]);
+  if (friend) nav.push([[`${name}'s PRs`.slice(0, 40), `fp_${ownerId}`], ["Friends", "g_friends"]]);
+  else nav.push([["Menu", "g_menu"]]);
 
   let png = null;
   const designed = env.CF_ACCOUNT_ID && env.CF_API_TOKEN;
@@ -567,7 +655,7 @@ async function sendCalendar(env, chatId, ym) {
     await tg(env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
     const artKey = s.art === "default" ? DEFAULT_ART : s.art;
     const html = calendarHTML({
-      year: y, month: m, monthDays, settings: s, sessions,
+      year: y, month: m, monthDays, settings: s, sessions, places,
       todayNum: isNow ? +today().slice(8) : 0,
       total: st.gymDays.length + before, streak: st.streak, art: "__ART__",
     });
@@ -599,6 +687,106 @@ async function sendCalendar(env, chatId, ym) {
   form.append("photo", new Blob([png], { type: "image/png" }), "calendar.png");
   const json = await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form })).json();
   if (!json.ok) await send(env, chatId, caption, { reply_markup: keyboard(nav) });
+}
+
+// ---------- friends ----------
+
+async function myCode(env, chatId) {
+  let code = await env.GYM.get(`${chatId}:code`);
+  if (!code) {
+    const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const r = crypto.getRandomValues(new Uint8Array(6));
+    code = [...r].map((b) => abc[b % abc.length]).join("");
+    await env.GYM.put(`${chatId}:code`, code);
+    await env.GYM.put(`code:${code}`, String(chatId));
+  }
+  return code;
+}
+
+async function addFriendByCode(env, chatId, text) {
+  const code = text.trim().toUpperCase().replace(/\s+/g, "");
+  const otherId = parseInt((await env.GYM.get(`code:${code}`)) || "0", 10);
+  if (!otherId) return send(env, chatId, "No one has that code. Check it and try again from Friends > Add a friend.", { reply_markup: keyboard([[["Friends", "g_friends"]]]) });
+  if (otherId === chatId) return send(env, chatId, "That's your own code.", { reply_markup: keyboard([[["Friends", "g_friends"]]]) });
+  const mine = await getJSON(env, `${chatId}:friends`, []);
+  if (mine.includes(otherId)) return send(env, chatId, "You're already friends.", { reply_markup: keyboard([[["Friends", "g_friends"]]]) });
+  const myName = (await env.GYM.get(`${chatId}:name`)) || "Someone";
+  await send(env, otherId, `<b>${esc(myName)}</b> wants to be gym friends. You'll both see each other's calendar and PRs.`, {
+    reply_markup: keyboard([[["Accept", `fy_${chatId}`], ["Decline", `fn_${chatId}`]]]),
+  });
+  return send(env, chatId, "Request sent. I'll tell you when they accept.", { reply_markup: keyboard([[["Menu", "g_menu"]]]) });
+}
+
+async function friendsAction(env, chatId, data) {
+  const friends = await getJSON(env, `${chatId}:friends`, []);
+  const back = [["Friends", "g_friends"]];
+
+  if (data === "g_friends") {
+    const rows = [];
+    for (const id of friends) rows.push([[`See ${(await env.GYM.get(`${id}:name`)) || "friend"}`.slice(0, 40), `fr_${id}`]]);
+    rows.push([["My friend code", "fc_"], ["Add a friend", "fa_"]]);
+    if (friends.length) rows.push([["Remove a friend", "frm_"]]);
+    rows.push([["Back", "g_menu"]]);
+    const text = friends.length
+      ? "<b>Friends</b>\nTap a friend to see their calendar."
+      : "<b>Friends</b>\nNo friends yet. Your friend opens this bot, taps Friends > My friend code and sends you the code. Then you tap Add a friend and type it.";
+    return send(env, chatId, text, { reply_markup: keyboard(rows) });
+  }
+  if (data === "fc_") {
+    const code = await myCode(env, chatId);
+    return send(env, chatId, `Your friend code: <code>${code}</code>\nSend it to your friend. They open @${(await tg(env, "getMe", {})).result?.username || "this bot"}, tap Friends > Add a friend and type it.`, { reply_markup: keyboard([back]) });
+  }
+  if (data === "fa_") {
+    await env.GYM.put(`${chatId}:awaiting`, "friend_code");
+    return send(env, chatId, "Send your friend's code (6 letters and numbers). Or send /cancel.");
+  }
+  if (data.startsWith("fy_") || data.startsWith("fn_")) {
+    const otherId = parseInt(data.slice(3), 10);
+    const myName = (await env.GYM.get(`${chatId}:name`)) || "Your friend";
+    if (data.startsWith("fn_")) {
+      await send(env, otherId, `${esc(myName)} declined the friend request.`);
+      return send(env, chatId, "Declined.", { reply_markup: keyboard([[["Menu", "g_menu"]]]) });
+    }
+    for (const [a, b] of [[chatId, otherId], [otherId, chatId]]) {
+      const list = await getJSON(env, `${a}:friends`, []);
+      if (!list.includes(b)) list.push(b);
+      await env.GYM.put(`${a}:friends`, JSON.stringify(list));
+    }
+    const otherName = (await env.GYM.get(`${otherId}:name`)) || "your friend";
+    await send(env, otherId, `${esc(myName)} accepted. You're gym friends now.`, { reply_markup: keyboard([[[`See ${myName}`.slice(0, 40), `fr_${chatId}`]]]) });
+    return send(env, chatId, `You're gym friends with ${esc(otherName)} now.`, { reply_markup: keyboard([[[`See ${otherName}`.slice(0, 40), `fr_${otherId}`]], [["Menu", "g_menu"]]]) });
+  }
+  if (data === "frm_") {
+    const rows = [];
+    for (const id of friends) rows.push([[`Remove ${(await env.GYM.get(`${id}:name`)) || "friend"}`.slice(0, 40), `fx_${id}`]]);
+    rows.push(back);
+    return send(env, chatId, "Who should I remove? You'll both stop seeing each other.", { reply_markup: keyboard(rows) });
+  }
+
+  // everything below needs an existing friendship
+  const parts = data.split("_");
+  const otherId = parseInt(parts[1], 10);
+  if (!friends.includes(otherId)) return send(env, chatId, "You're not friends with them.", { reply_markup: keyboard([back]) });
+
+  if (data.startsWith("fx_")) {
+    for (const [a, b] of [[chatId, otherId], [otherId, chatId]]) {
+      const list = (await getJSON(env, `${a}:friends`, [])).filter((x) => x !== b);
+      await env.GYM.put(`${a}:friends`, JSON.stringify(list));
+    }
+    return send(env, chatId, "Removed.", { reply_markup: keyboard([back]) });
+  }
+  if (data.startsWith("fr_")) return sendCalendar(env, otherId, today().slice(0, 7), chatId);
+  if (data.startsWith("fcal_")) return sendCalendar(env, otherId, parts[2], chatId);
+  if (data.startsWith("fp_")) {
+    const prs = await getJSON(env, `${otherId}:prs`, {});
+    const name = (await env.GYM.get(`${otherId}:name`)) || "Friend";
+    const names = Object.keys(prs).sort();
+    const text = names.length
+      ? `<b>${esc(name)}'s personal records</b>\n` + names.map((n) => `${esc(n)}: ${prs[n].kg} kg x ${prs[n].reps} (${prettyDate(prs[n].date)})`).join("\n")
+      : `${esc(name)} hasn't logged any lifts yet.`;
+    return send(env, chatId, text, { reply_markup: keyboard([[[`${name}'s calendar`.slice(0, 40), `fr_${otherId}`], ["Friends", "g_friends"]]]) });
+  }
+  return send(env, chatId, "Unknown action.", { reply_markup: keyboard([back]) });
 }
 
 async function screenshot(env, html) {
@@ -679,7 +867,7 @@ function bodySVG(active, accent, side) {
   </svg>`;
 }
 
-function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum, total, streak, art }) {
+function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum, total, streak, art, places = [] }) {
   const a = s.accent;
   const first = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -713,6 +901,7 @@ function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum,
   const goals = s.goals.map((g) => `<div class="goal${g.done ? " ok" : ""}"><span class="box">${g.done ? `<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>` : ""}</span>${esc(g.text)}</div>`).join("");
   const legend = (s.muscles.length ? s.muscles : ["Chest"]).slice(0, 8).map((m) => `<div class="lg"><i style="background:${trained.has(m) ? a : "#3a3a44"}"></i>${esc(m)}</div>`).join("");
   const note = s.notes?.[`${year}-${String(month).padStart(2, "0")}`] || "";
+  const placeList = places.slice(0, note ? 2 : 4).map((p) => `<div class="pl"><i></i><span>${esc(p.name)}</span><em>${p.count ? `${p.count}x` : ""}</em></div>`).join("");
   const motto = esc(s.motto).split("\n").map((l) => `<div>${l}</div>`).join("");
 
   return `<!doctype html><html><head><meta charset="utf-8">
@@ -773,6 +962,12 @@ body{width:1536px;height:1024px;overflow:hidden;background:#060608;color:#e8e8ee
 .lg i{width:13px;height:13px;border-radius:50%;display:block}
 .notes{left:1228px;top:718px;width:280px;height:202px;overflow:hidden}
 .notes p{padding:14px 24px;font-size:17px;font-weight:500;color:#cfcfd8;line-height:1.3;white-space:pre-wrap}
+.notes p.small{padding:4px 24px;font-size:15px;color:#9a9aa8;border-top:1px solid rgba(255,255,255,.08);margin:4px 16px 0;padding:8px 8px}
+.pls{padding:10px 22px 0}
+.pl{display:flex;align-items:center;gap:10px;font-size:17px;font-weight:600;color:#dcdce4;padding:3px 0}
+.pl i{width:8px;height:8px;border-radius:50%;background:${a};flex:none}
+.pl span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl em{font-style:normal;color:${a};font-size:16px}
 .motto{position:absolute;left:34px;top:944px;border-left:4px solid ${a};padding-left:30px;font-size:21px;letter-spacing:8px;color:#b8b8c6;font-weight:600;font-style:italic;line-height:1.5}
 .bar{position:absolute;left:400px;right:400px;top:956px;display:flex;align-items:center;gap:20px}
 .bar i{flex:1;height:2px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent)}
@@ -819,8 +1014,9 @@ ${art ? `<div class="art" style="background-image:url('${art}')"></div>` : ""}
 </div>
 
 <div class="panel notes">
- <div class="ph"><svg viewBox="0 0 30 30"><path d="M5 25 L7 18 L20 5 L25 10 L12 23 Z" fill="${a}"/></svg>NOTES</div>
- <p>${esc(note)}</p>
+ <div class="ph"><svg viewBox="0 0 30 30"><path d="M15 3 C9 3 5 7.5 5 13 C5 20 15 28 15 28 C15 28 25 20 25 13 C25 7.5 21 3 15 3Z" fill="${a}"/><circle cx="15" cy="13" r="4" fill="#0a0a0e"/></svg>${placeList ? "PLACES" : "NOTES"}</div>
+ ${placeList ? `<div class="pls">${placeList}</div>` : ""}
+ ${note ? `<p class="${placeList ? "small" : ""}">${esc(note)}</p>` : ""}
 </div>
 
 <div class="motto">${motto}</div>
