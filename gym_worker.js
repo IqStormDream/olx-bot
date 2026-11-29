@@ -58,6 +58,7 @@ const SETTINGS_MENU = [
   [["Muscle groups", "s_muscles"], ["Notes", "s_note"]],
   [["Title and motto", "s_text"], ["Color", "s_color"]],
   [["Places", "s_places"], ["Side picture", "s_art"]],
+  [["Auto check-in (iPhone)", "s_auto"]],
   [["Back", "g_menu"]],
 ];
 
@@ -66,6 +67,8 @@ export default {
     const url = new URL(request.url);
     const secret = await webhookSecret(env.BOT_TOKEN);
 
+    if (env.GYM && !(await env.GYM.get("public_url"))) await env.GYM.put("public_url", url.origin);
+
     if (url.pathname === "/setup") {
       const res = await tg(env, "setWebhook", {
         url: `${url.origin}/hook`,
@@ -73,6 +76,14 @@ export default {
         allowed_updates: ["message", "callback_query"],
       });
       return new Response(res.ok ? "Gym bot connected. Open Telegram and send /start" : `Error: ${res.description}`);
+    }
+
+    // Called by the iPhone Shortcuts automations: /checkin?k=KEY&e=arrive|leave&p=Place
+    if (url.pathname === "/checkin") {
+      const chatId = parseInt((await env.GYM.get(`ckey:${url.searchParams.get("k") || ""}`)) || "0", 10);
+      if (!chatId) return new Response("unknown key", { status: 403 });
+      ctx.waitUntil(checkin(env, chatId, url.searchParams.get("e"), (url.searchParams.get("p") || "Gym").slice(0, 30)).catch((e) => console.log("checkin error", e && e.stack)));
+      return new Response("ok");
     }
 
     if (url.pathname === "/hook" && request.method === "POST") {
@@ -156,7 +167,7 @@ async function handle(update, env) {
     await send(env, chatId, await undoLift(env, chatId));
     return showMenu(env, chatId);
   }
-  if (data === "g_settings" || /^(s|gt|ga|gr|gd|mr|ma|sc|ar|nc|tx|pa|prm)_/.test(data)) {
+  if (data === "g_settings" || /^(s|gt|ga|gr|gd|mr|ma|sc|ar|nc|tx|pa|prm|au)_/.test(data)) {
     return settingsAction(env, chatId, msgId, data);
   }
 
@@ -268,7 +279,7 @@ function plural(n, word) {
 async function startPicker(env, chatId, date) {
   const days = await getJSON(env, `${chatId}:days`, {});
   const existing = dayInfo(days[date]);
-  const pending = { date, muscles: existing?.type === "gym" ? existing.muscles || [] : [] };
+  const pending = { date, muscles: existing?.type === "gym" ? existing.muscles || [] : [], place: existing?.place || "" };
   await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
   const s = await getSettings(env, chatId);
   const label = date === today() ? "today" : `on ${prettyDate(date)}`;
@@ -293,6 +304,7 @@ async function togglePicker(env, chatId, msgId, arg) {
     pending.muscles = arg === "skip" ? [] : s.muscles.filter((m) => pending.muscles.includes(m));
     await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
     await tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+    if (pending.auto) return finishDay(env, chatId, pending, pending.place); // place already known from auto check-in
     return send(env, chatId, "Where did you train?", { reply_markup: placeKeyboard(s.places) });
   }
 
@@ -326,8 +338,10 @@ async function pickPlace(env, chatId, msgId, arg) {
 
 async function finishDay(env, chatId, pending, place) {
   const s = await getSettings(env, chatId);
+  const old = dayInfo((await getJSON(env, `${chatId}:days`, {}))[pending.date]);
   const info = { type: "gym", muscles: pending.muscles || [] };
   if (place) info.place = place;
+  if (old?.minutes) info.minutes = old.minutes;
   const days = await setDay(env, chatId, pending.date, info);
   await env.GYM.delete(`${chatId}:pending`);
   const st = stats(days);
@@ -335,6 +349,67 @@ async function finishDay(env, chatId, pending, place) {
   const where = place ? ` at ${place}` : "";
   await send(env, chatId, `Logged ${pending.date === today() ? "today" : prettyDate(pending.date)} as a gym day${esc(what + where)}.\nThis month: ${st.thisMonth.length} / ${s.goal}. This week: ${plural(st.thisWeek.length, "session")}.\nWeekly streak: ${plural(st.streak, "week")} in a row.`);
   return showMenu(env, chatId);
+}
+
+// ---------- auto check-in ----------
+
+function fmtMinutes(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+
+function tashkentTime(ts) {
+  return new Date(ts + 5 * 3600 * 1000).toISOString().slice(11, 16);
+}
+
+async function checkin(env, chatId, event, place) {
+  const now = Date.now();
+  const session = await getJSON(env, `${chatId}:session`, null);
+
+  if (event === "arrive") {
+    if (session && now - session.start < 5 * 3600 * 1000 && session.place === place) return; // already inside
+    await env.GYM.put(`${chatId}:session`, JSON.stringify({ place, start: now }));
+    const s = await getSettings(env, chatId);
+    if (!s.places.includes(place)) { s.places.push(place); await saveSettings(env, chatId, s); }
+    return tg(env, "sendMessage", { chat_id: chatId, text: `Checked in at ${place} (${tashkentTime(now)}). Have a good session.`, disable_notification: true });
+  }
+
+  if (event === "leave") {
+    if (!session) return;
+    await env.GYM.delete(`${chatId}:session`);
+    const minutes = Math.round((now - session.start) / 60000);
+    if (minutes < 15) {
+      return tg(env, "sendMessage", { chat_id: chatId, text: `You were near ${session.place} for ${minutes} min. Not counted as a workout.`, disable_notification: true });
+    }
+    if (minutes > 5 * 60) {
+      return send(env, chatId, `Your check-in at ${esc(session.place)} lasted over 5 hours, so I didn't count it (probably a missed exit). Log the day by hand if you trained.`);
+    }
+    const date = new Date(session.start + 5 * 3600 * 1000).toISOString().slice(0, 10);
+    const days = await getJSON(env, `${chatId}:days`, {});
+    const old = dayInfo(days[date]);
+    days[date] = {
+      type: "gym",
+      muscles: old?.type === "gym" ? old.muscles || [] : [],
+      place: session.place,
+      minutes: (old?.minutes || 0) + minutes,
+    };
+    await env.GYM.put(`${chatId}:days`, JSON.stringify(days));
+    const s = await getSettings(env, chatId);
+    const pending = { date, muscles: days[date].muscles, place: session.place, auto: true };
+    await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
+    return send(env, chatId, `Session at ${esc(session.place)}: <b>${fmtMinutes(minutes)}</b> (${tashkentTime(session.start)} to ${tashkentTime(now)}).\nLogged as a gym day. What did you train? Pick up to 3, then Done.`, { reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
+  }
+}
+
+async function checkinKey(env, chatId) {
+  let key = await env.GYM.get(`${chatId}:ckey`);
+  if (!key) {
+    const r = crypto.getRandomValues(new Uint8Array(18));
+    key = [...r].map((b) => b.toString(16).padStart(2, "0")).join("");
+    await env.GYM.put(`${chatId}:ckey`, key);
+    await env.GYM.put(`ckey:${key}`, String(chatId));
+  }
+  return key;
 }
 
 async function showMissed(env, chatId) {
@@ -537,6 +612,29 @@ async function settingsAction(env, chatId, msgId, data) {
     return settingsAction(env, chatId, msgId, "s_places");
   }
   if (data === "pa_") return ask(env, chatId, "place");
+  if (data === "s_auto") {
+    if (!s.places.length) return send(env, chatId, "Add your gym first in Settings > Places, then come back here.", { reply_markup: keyboard([[["Places", "s_places"]], [["Back", "g_settings"]]]) });
+    const rows = s.places.map((p, i) => [[p, `au_${i}`]]);
+    rows.push([["Back", "g_settings"]]);
+    return send(env, chatId, "Which gym do you want automatic check-in for?", { reply_markup: keyboard(rows) });
+  }
+  if (data.startsWith("au_")) {
+    const place = s.places[parseInt(data.slice(3), 10)];
+    if (!place) return settingsAction(env, chatId, msgId, "s_auto");
+    const key = await checkinKey(env, chatId);
+    const host = env.PUBLIC_URL || (await env.GYM.get("public_url")) || "";
+    const base = `${host}/checkin?k=${key}&p=${encodeURIComponent(place)}`;
+    return send(env, chatId,
+      `<b>Auto check-in for ${esc(place)}</b>\n\n` +
+      `<b>Arrive link</b> (tap to copy):\n<code>${base}&e=arrive</code>\n\n` +
+      `<b>Leave link</b>:\n<code>${base}&e=leave</code>\n\n` +
+      `In the iPhone Shortcuts app:\n` +
+      `1. Automation > + > <b>Arrive</b>. Location: search <b>${esc(place)}</b>, set the radius to 100 m. Choose <b>Run Immediately</b>.\n` +
+      `2. New Blank Automation > add <b>Get Contents of URL</b> > paste the Arrive link > Done.\n` +
+      `3. Do the same with <b>Leave</b> and the Leave link.\n\n` +
+      `Visits under 15 minutes are ignored. Keep these links private.`,
+      { reply_markup: keyboard([[["Back", "g_settings"]]]) });
+  }
   return showMenu(env, chatId);
 }
 
@@ -642,6 +740,9 @@ async function sendCalendar(env, ownerId, ym, toChat = ownerId) {
   let caption = `${friend ? `<b>${esc(name)}</b> | ` : ""}<b>${MONTHS[m - 1]} ${y}</b>: ${sessions} / ${s.goal} workouts`;
   if (isNow) caption += `\nThis week: ${st.thisWeek.length}. Weekly streak: ${plural(st.streak, "week")}.`;
   caption += `\nTotal all time: ${st.gymDays.length + before}` + (before ? ` (${before} before the bot).` : ".");
+  const minutesMonth = Object.values(monthDays).reduce((n, v) => n + (v.minutes || 0), 0);
+  const timedDays = Object.values(monthDays).filter((v) => v.minutes).length;
+  if (minutesMonth) caption += `\nTime in the gym: ${fmtMinutes(minutesMonth)} (average ${fmtMinutes(Math.round(minutesMonth / timedDays))}).`;
   if (places.length) caption += `\nRecent places: ${esc(places.map((p) => p.name).join(", "))}.`;
 
   const prev = new Date(Date.UTC(y, m - 2, 1)).toISOString().slice(0, 7);
@@ -658,7 +759,7 @@ async function sendCalendar(env, ownerId, ym, toChat = ownerId) {
     await tg(env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
     const artKey = s.art === "default" ? DEFAULT_ART : s.art;
     const html = calendarHTML({
-      year: y, month: m, monthDays, settings: s, sessions, places,
+      year: y, month: m, monthDays, settings: s, sessions, places, minutesMonth,
       todayNum: isNow ? +today().slice(8) : 0,
       total: st.gymDays.length + before, streak: st.streak, art: "__ART__",
     });
@@ -870,7 +971,7 @@ function bodySVG(active, accent, side) {
   </svg>`;
 }
 
-function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum, total, streak, art, places = [] }) {
+function calendarHTML({ year, month, monthDays, settings: s, sessions, todayNum, total, streak, art, places = [], minutesMonth = 0 }) {
   const a = s.accent;
   const first = (new Date(Date.UTC(year, month - 1, 1)).getUTCDay() + 6) % 7;
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -997,7 +1098,7 @@ ${art ? `<div class="art" style="background-image:url('${art}')"></div>` : ""}
  <div class="stat"><svg viewBox="0 0 62 46"><rect x="4" y="13" width="7" height="20" rx="2" fill="#9a9aa8"/><rect x="12" y="8" width="8" height="30" rx="2" fill="#c4c4ce"/><rect x="20" y="20" width="22" height="6" fill="#c4c4ce"/><rect x="42" y="8" width="8" height="30" rx="2" fill="#c4c4ce"/><rect x="51" y="13" width="7" height="20" rx="2" fill="#9a9aa8"/></svg>
   <div><div class="l">WORKOUTS<br>THIS MONTH</div><div class="v">${sessions} / ${s.goal}</div></div></div>
  <div class="stat"><svg viewBox="0 0 62 46"><path d="M31 4 C35 14 44 18 44 29 A13 13 0 0 1 18 29 C18 22 23 19 24 13 C27 18 29 19 30 22 C32 16 31 10 31 4Z" fill="#8f8f9c"/></svg>
-  <div><div class="l">CONSISTENCY</div><div class="v">${consistency}%</div></div></div>
+  <div><div class="l">CONSISTENCY</div><div class="v">${consistency}%${minutesMonth ? `<span style="font-size:18px;color:#9a9aa8;margin-left:10px;font-family:Rajdhani,Inter">${Math.floor(minutesMonth / 60)}h ${minutesMonth % 60}m in gym</span>` : ""}</div></div></div>
  <div class="stat"><svg viewBox="0 0 62 46"><path d="M19 5 H43 V16 A12 12 0 0 1 19 16 Z" fill="#a4a4b0"/><path d="M19 8 H11 Q11 20 21 21 M43 8 H51 Q51 20 41 21" stroke="#a4a4b0" stroke-width="3" fill="none"/><rect x="28" y="28" width="6" height="8" fill="#a4a4b0"/><rect x="21" y="36" width="20" height="5" rx="1" fill="#a4a4b0"/></svg>
   <div><div class="l">ALL TIME</div><div class="v">${total}<span style="font-size:18px;color:#9a9aa8;margin-left:10px;font-family:Rajdhani,Inter">streak ${streak} wk</span></div></div></div>
 </div>
