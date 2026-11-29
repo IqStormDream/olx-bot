@@ -31,9 +31,12 @@ const DEFAULTS = {
     { text: "Get visible abs", done: false },
     { text: "Increase bench to 100 kg", done: false },
   ],
-  art: null,
+  art: "default",
   notes: {},
 };
+
+// The character from your design. Replace it any time with Settings > Side picture.
+const DEFAULT_ART = "https://raw.githubusercontent.com/IqStormDream/olx-bot/main/gym_art.jpg";
 
 const COLORS = [["Purple", "#7c5cff"], ["Blue", "#3b82f6"], ["Red", "#ef4444"], ["Green", "#22c55e"], ["Gold", "#eab308"], ["Silver", "#cbd5e1"]];
 
@@ -409,7 +412,7 @@ async function settingsAction(env, chatId, msgId, data) {
   const s = await getSettings(env, chatId);
 
   if (data === "g_settings") {
-    return send(env, chatId, `<b>Settings</b>\nMonthly goal: ${s.goal}\nColor: ${COLORS.find((c) => c[1] === s.accent)?.[0] || s.accent}\nSide picture: ${s.art ? "set" : "none"}`, { reply_markup: keyboard(SETTINGS_MENU) });
+    return send(env, chatId, `<b>Settings</b>\nMonthly goal: ${s.goal}\nColor: ${COLORS.find((c) => c[1] === s.accent)?.[0] || s.accent}\nSide picture: ${s.art === "default" ? "character" : s.art ? "your photo" : "none"}`, { reply_markup: keyboard(SETTINGS_MENU) });
   }
   if (data === "s_goal") return ask(env, chatId, "goal");
   if (data === "s_note") {
@@ -443,13 +446,13 @@ async function settingsAction(env, chatId, msgId, data) {
   }
   if (data === "s_art") {
     await env.GYM.put(`${chatId}:awaiting`, "art");
-    return send(env, chatId, PROMPTS.art + "\nOr send /cancel.", { reply_markup: keyboard([[["Remove picture", "ar_"]], [["Back", "g_settings"]]]) });
+    return send(env, chatId, PROMPTS.art + "\nOr send /cancel.", { reply_markup: keyboard([[["Use the character", "ar_d"], ["No picture", "ar_"]], [["Back", "g_settings"]]]) });
   }
-  if (data === "ar_") {
-    s.art = null;
+  if (data === "ar_" || data === "ar_d") {
+    s.art = data === "ar_d" ? "default" : null;
     await saveSettings(env, chatId, s);
     await env.GYM.delete(`${chatId}:awaiting`);
-    return send(env, chatId, "Picture removed.", { reply_markup: keyboard(SETTINGS_MENU) });
+    return send(env, chatId, data === "ar_d" ? "Back to the character." : "Picture removed.", { reply_markup: keyboard(SETTINGS_MENU) });
   }
   if (data === "s_goals") return showGoals(env, chatId, s);
   if (data.startsWith("gt_")) {
@@ -561,7 +564,7 @@ async function sendCalendar(env, chatId, ym) {
   let png = null;
   if (env.CF_ACCOUNT_ID && env.CF_API_TOKEN) {
     await tg(env, "sendChatAction", { chat_id: chatId, action: "upload_photo" });
-    const art = s.art ? await telegramImageDataUrl(env, s.art) : null;
+    const art = s.art === "default" ? DEFAULT_ART : s.art ? await telegramImageDataUrl(env, s.art) : null;
     const html = calendarHTML({
       year: y, month: m, monthDays, settings: s, sessions,
       todayNum: isNow ? +today().slice(8) : 0,
@@ -709,8 +712,8 @@ body{width:1536px;height:1024px;overflow:hidden;background:#060608;color:#e8e8ee
  repeating-linear-gradient(120deg, transparent 0 140px, rgba(255,255,255,.025) 140px 150px, transparent 150px 330px),
  linear-gradient(160deg,#0d0d12,#050507)}
 .slash{position:absolute;height:6px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);transform:rotate(-38deg);filter:blur(.5px)}
-.art{position:absolute;left:0;top:0;width:560px;height:560px;background-size:cover;background-position:center top;
- -webkit-mask-image:radial-gradient(ellipse 85% 80% at 30% 30%, #000 45%, transparent 75%);filter:grayscale(1) contrast(1.15) brightness(.9)}
+.art{position:absolute;left:10px;top:0;width:500px;height:362px;background-size:cover;background-position:center top;
+ -webkit-mask-image:radial-gradient(ellipse 50% 62% at 50% 36%, #000 45%, transparent 100%);mask-image:radial-gradient(ellipse 50% 62% at 50% 36%, #000 45%, transparent 100%);filter:grayscale(1) brightness(.92)}
 .head{position:absolute;left:0;right:0;top:54px;text-align:center}
 .crown{width:74px;height:46px;margin:0 auto 4px;display:block}
 .title{font-family:'Russo One','Inter',sans-serif;font-style:italic;font-size:112px;line-height:1;letter-spacing:4px;
