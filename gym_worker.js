@@ -6,7 +6,8 @@
 //     CF_ACCOUNT_ID (text)   your Cloudflare account ID   (for the designed calendar picture)
 //     CF_API_TOKEN  (secret) API token with "Browser Run - Edit" permission (same)
 //   Bindings: KV namespace, variable name GYM
-//   Trigger events: Cron "0 16 * * *"  (21:00 Tashkent evening check)
+//   Trigger events: one Cron "*/30 * * * *"  (every 30 min: missed-exit check,
+//                   08:00 morning message, 21:00 evening check, all Tashkent time)
 // Then open https://<this-worker>.workers.dev/setup once.
 //
 // Everything you can change lives in Settings inside the bot. Without CF_ACCOUNT_ID /
@@ -111,7 +112,17 @@ export default {
   async scheduled(event, env, ctx) {
     if (!env.GYM) return;
     const chats = JSON.parse((await env.GYM.get("chats")) || "[]");
-    if (event.cron === "0 3 * * *") {
+    if (event.cron === "*/30 * * * *") {
+      // One cron for everything: missed exits every 30 min, morning at 08:00, evening at 21:00.
+      for (const chatId of chats) await watchSession(env, chatId).catch((e) => console.log("watch", e && e.stack));
+      const t = new Date(Date.now() + 5 * 3600 * 1000);
+      const h = t.getUTCHours(), m = t.getUTCMinutes();
+      if (h === 8 && m < 30) {
+        for (const chatId of chats) await morning(env, chatId).catch((e) => console.log("morning", e && e.stack));
+        return;
+      }
+      if (!(h === 21 && m < 30)) return;
+    } else if (event.cron === "0 3 * * *") {
       for (const chatId of chats) await morning(env, chatId).catch((e) => console.log("morning", e && e.stack));
       return;
     }
@@ -167,6 +178,7 @@ async function handle(update, env) {
 
   if (data === "g_menu") return showMenu(env, chatId);
   if (data.startsWith("pl_")) return pickPlace(env, chatId, msgId, data.slice(3));
+  if (data.startsWith("lv_")) return leaveAnswer(env, chatId, msgId, data.slice(3));
   if (data === "g_what") return send(env, chatId, await whatToTrain(env, chatId), { reply_markup: keyboard([[["Trained today", "g_today"], ["Menu", "g_menu"]]]) });
   if (data === "g_prog" || data.startsWith("pg_") || data.startsWith("lc_")) return progressAction(env, chatId, data);
   if (data.startsWith("st_")) return sendCalendar(env, chatId, data.slice(3), chatId, true);
@@ -396,6 +408,14 @@ async function checkin(env, chatId, event, place) {
 
   if (event === "leave") {
     if (!session) return;
+    return finishSession(env, chatId, session, now);
+  }
+}
+
+// Closes an open check-in. endTs = when you left.
+async function finishSession(env, chatId, session, endTs) {
+  {
+    const now = endTs;
     await env.GYM.delete(`${chatId}:session`);
     const minutes = Math.round((now - session.start) / 60000);
     if (minutes < 15) {
@@ -420,6 +440,47 @@ async function checkin(env, chatId, event, place) {
     await afterGymDay(env, chatId);
     return send(env, chatId, `Session at ${esc(session.place)}: <b>${fmtMinutes(minutes)}</b> (${tashkentTime(session.start)} to ${tashkentTime(now)}).\nLogged as a gym day. What did you train? Pick up to 3, then Done.`, { reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
   }
+}
+
+// If the iPhone "Leave" automation doesn't fire, ask after 2 hours, then every hour.
+async function watchSession(env, chatId) {
+  const session = await getJSON(env, `${chatId}:session`, null);
+  if (!session) return;
+  const now = Date.now();
+  const mins = Math.round((now - session.start) / 60000);
+  if (mins > 5 * 60) {
+    await env.GYM.delete(`${chatId}:session`);
+    return send(env, chatId, `Your check-in at ${esc(session.place)} from ${tashkentTime(session.start)} was never closed, so I removed it. If you trained, log the day from the menu.`);
+  }
+  const nextAsk = session.asked ? session.asked + 60 * 60000 : session.start + 120 * 60000;
+  if (now < nextAsk) return;
+  session.asked = now;
+  await env.GYM.put(`${chatId}:session`, JSON.stringify(session));
+  return send(env, chatId, `Still at ${esc(session.place)}? You checked in at ${tashkentTime(session.start)}, ${fmtMinutes(mins)} ago. If you already left, tell me when.`, {
+    reply_markup: keyboard([
+      [["Left just now", "lv_0"], ["30 min ago", "lv_30"]],
+      [["1 hour ago", "lv_60"], ["Still training", "lv_stay"]],
+      [["Not a workout", "lv_no"]],
+    ]),
+  });
+}
+
+async function leaveAnswer(env, chatId, msgId, x) {
+  const session = await getJSON(env, `${chatId}:session`, null);
+  const done = (text) => tg(env, "editMessageText", { chat_id: chatId, message_id: msgId, text });
+  if (!session) return done("This check-in is already closed.");
+  if (x === "stay") {
+    session.asked = Date.now();
+    await env.GYM.put(`${chatId}:session`, JSON.stringify(session));
+    return done("Okay, keep going. I'll ask again in an hour.");
+  }
+  if (x === "no") {
+    await env.GYM.delete(`${chatId}:session`);
+    return done("Okay, not counted.");
+  }
+  const end = Math.max(session.start, Date.now() - (parseInt(x, 10) || 0) * 60000);
+  await done(`Left at ${tashkentTime(end)}.`);
+  return finishSession(env, chatId, session, end);
 }
 
 async function checkinKey(env, chatId) {
