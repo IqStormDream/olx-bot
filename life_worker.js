@@ -9,7 +9,6 @@
 //   Bindings (KV namespace):
 //     LIFE -> create new namespace "life"
 //     GYM  -> your existing "gym" namespace (optional: fills in the gym habit automatically)
-//   Bindings (Workers AI): AI   (voice for Chinese words)
 //   Trigger events (Cron): "* * * * *" (every minute: focus timer, reminders, 08:00 plan, 22:00 check-in)
 // Then open https://<this-worker>.workers.dev/setup once.
 
@@ -51,15 +50,8 @@ export default {
       return new Response("ok");
     }
     if (url.pathname === "/tts-check") {
-      // Shows whether Chinese voice works, without sending anything.
-      if (!env.AI) return Response.json({ ai: false });
-      try {
-        const r = await env.AI.run("@cf/myshell-ai/melotts", { prompt: "你好。", lang: "zh" });
-        const b = await toBytes(r);
-        return Response.json({ ai: true, type: typeof r, ctor: r?.constructor?.name, keys: r && typeof r === "object" ? Object.keys(r) : null, bytes: b ? b.length : 0, head: b ? [...b.slice(0, 4)] : null });
-      } catch (e) {
-        return Response.json({ ai: true, error: String(e && e.message) });
-      }
+      const b = await speak(env, "我们", 1);
+      return Response.json({ bytes: b ? b.length : 0 });
     }
     return new Response("Perfecto Discipline Log is running.");
   },
@@ -342,39 +334,34 @@ async function quizAnswer(env, chatId, msgId, arg) {
 
 const WORDS_KB = kb([[["Listen (Chinese)", "zh_listen"], ["Listening quiz", "lq_start"]], [["Quiz me", "q_start"], ["Menu", "m_menu"]]]);
 
-async function speak(env, text) {
-  const key = `tts:${await sha(text, 24)}`;
-  const cached = await env.LIFE.get(key, "arrayBuffer");
-  if (cached) return new Uint8Array(cached);
-  if (!env.AI) return null;
-  try {
-    const r = await env.AI.run("@cf/myshell-ai/melotts", { prompt: text, lang: "zh" });
-    const bin = await toBytes(r);
-    if (!bin || !bin.length) {
-      console.log("tts empty", typeof r, r && r.constructor && r.constructor.name, r && typeof r === "object" ? Object.keys(r).join(",") : "");
-      return null;
-    }
-    await env.LIFE.put(key, bin, { expirationTtl: 60 * 60 * 24 * 90 });
-    return bin;
-  } catch (e) {
-    console.log("tts error", e && e.message);
-    await env.LIFE.put("tts:lastError", String((e && e.message) || e).slice(0, 300));
-    return null;
-  }
+// Native-speaker recordings of HSK words (audio-cmn project, CC BY-SA).
+// A word without its own recording is built from its characters.
+const REC = "https://raw.githubusercontent.com/hugolpz/audio-cmn/master/64k/hsk/cmn-";
+async function rec(x) {
+  const r = await fetch(`${REC}${encodeURIComponent(x)}.mp3`, { cf: { cacheTtl: 86400 * 30 } });
+  return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
 }
-
-// The model can answer with base64 text, raw bytes, a stream or { audio }.
-async function toBytes(x) {
-  if (!x) return null;
-  if (typeof x === "string") { try { return Uint8Array.from(atob(x.replace(/^data:[^,]*,/, "")), (c) => c.charCodeAt(0)); } catch { return null; } }
-  if (x instanceof Uint8Array) return x;
-  if (x instanceof ArrayBuffer) return new Uint8Array(x);
-  if (ArrayBuffer.isView(x)) return new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
-  if (typeof x.getReader === "function") return new Uint8Array(await new Response(x).arrayBuffer());
-  if (typeof x.arrayBuffer === "function") return new Uint8Array(await x.arrayBuffer());
-  if (x.audio !== undefined) return toBytes(x.audio);
-  if (x.result !== undefined) return toBytes(x.result);
-  return null;
+async function speak(env, word, times = 2) {
+  const key = `rec:${word}`;
+  let one = await env.LIFE.get(key, "arrayBuffer");
+  one = one ? new Uint8Array(one) : null;
+  if (!one) {
+    one = await rec(word);
+    if (!one) {
+      const parts = [];
+      for (const c of [...word]) { const b = await rec(c); if (b) parts.push(b); }
+      if (parts.length) one = join(parts);
+    }
+    if (!one) return null;
+    await env.LIFE.put(key, one, { expirationTtl: 60 * 60 * 24 * 90 });
+  }
+  return join(Array(times).fill(one)); // said twice
+}
+function join(parts) {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
 }
 
 async function sendVoice(env, chatId, audio, caption, replyMarkup) {
@@ -387,17 +374,17 @@ async function sendVoice(env, chatId, audio, caption, replyMarkup) {
   return (await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendVoice`, { method: "POST", body: form })).json()).ok;
 }
 
-const NO_VOICE = "Voice isn't switched on yet: the AI binding is missing in Cloudflare.";
+const NO_VOICE = "No recording for this word yet.";
 
 async function listenWords(env, chatId) {
   const { zh } = await todaysWords(env, chatId, today());
   await tg(env, "sendChatAction", { chat_id: chatId, action: "record_voice" });
   for (const [w, p, m] of zh) {
-    const audio = await speak(env, `${w}。${w}。`); // said twice
-    if (!audio) return send(env, chatId, NO_VOICE);
-    await sendVoice(env, chatId, audio, `<b>${esc(w)}</b>  ${esc(p)}  ·  ${esc(m)}`);
+    const audio = await speak(env, w);
+    if (audio) await sendVoice(env, chatId, audio, `<b>${esc(w)}</b>  ${esc(p)}  ·  ${esc(m)}`);
+    else await send(env, chatId, `<b>${esc(w)}</b>  ${esc(p)}  ·  ${esc(m)}\n(no recording for this one)`);
   }
-  return send(env, chatId, "Repeat each one out loud twice. Then try the Listening quiz.", { reply_markup: kb([[["Listening quiz", "lq_start"], ["Menu", "m_menu"]]]) });
+  return send(env, chatId, "Repeat each one out loud twice. Then try the Listening quiz.\n<i>Recordings: audio-cmn, native speaker.</i>", { reply_markup: kb([[["Listening quiz", "lq_start"], ["Menu", "m_menu"]]]) });
 }
 
 // Words you've already seen (all days so far), for the listening quiz.
@@ -428,8 +415,8 @@ async function listenQuizStart(env, chatId) {
 async function listenAsk(env, chatId, quiz) {
   const q = quiz.qs[quiz.i];
   await tg(env, "sendChatAction", { chat_id: chatId, action: "record_voice" });
-  const audio = await speak(env, `${q.item[0]}。${q.item[0]}。`);
-  if (!audio) return send(env, chatId, NO_VOICE);
+  const audio = await speak(env, q.item[0]);
+  if (!audio) { quiz.i++; await putJSON(env, `${chatId}:lquiz`, quiz); return quiz.i < quiz.qs.length ? listenAsk(env, chatId, quiz) : send(env, chatId, NO_VOICE); }
   return sendVoice(env, chatId, audio, `<b>Listen ${quiz.i + 1}/${quiz.qs.length}.</b> What does it mean?`, kb(q.options.map((o, j) => [[o, `lq_${j}`]])));
 }
 
