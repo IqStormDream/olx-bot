@@ -1,5 +1,5 @@
 // Perfecto Discipline Log: daily plan, quick notes, habits check-in, Russian + Chinese words,
-// and a designed weekly picture. Runs on a free Cloudflare Worker.
+// a focus timer and a designed weekly picture. Runs on a free Cloudflare Worker.
 //
 // Setup in Cloudflare (this worker > Settings):
 //   Variables and Secrets:
@@ -9,7 +9,7 @@
 //   Bindings (KV namespace):
 //     LIFE -> create new namespace "life"
 //     GYM  -> your existing "gym" namespace (optional: fills in the gym habit automatically)
-//   Trigger events (Cron): "*/5 * * * *" (every 5 minutes: reminders, plus the 08:00 plan and 22:00 check-in)
+//   Trigger events (Cron): "* * * * *" (every minute: focus timer, reminders, 08:00 plan, 22:00 check-in)
 // Then open https://<this-worker>.workers.dev/setup once.
 
 const REPO = "https://raw.githubusercontent.com/IqStormDream/olx-bot/main";
@@ -31,7 +31,7 @@ const MENU = [
   [["Add task", "m_addtask"], ["My tasks", "m_tasks"]],
   [["Ideas", "m_ideas"], ["Words", "m_words"]],
   [["Quiz me", "q_start"], ["This week", "m_week"]],
-  [["Settings", "m_settings"]],
+  [["Focus", "m_focus"], ["Settings", "m_settings"]],
 ];
 
 export default {
@@ -64,6 +64,7 @@ export default {
         if (isMorning) await morning(env, chatId);
         if (isEvening) await sendCheckin(env, chatId, true);
         await dueReminders(env, chatId);
+        await focusTick(env, chatId);
       } catch (e) {
         console.log("cron", e && e.stack);
       }
@@ -127,6 +128,7 @@ async function handle(update, env) {
   if (data.startsWith("w_")) return sendWeek(env, chatId, data.slice(2));
   if (data === "n_task" || data === "n_idea" || data === "n_cancel") return fileNote(env, chatId, data);
   if (data === "m_settings" || data.startsWith("s_")) return settings(env, chatId, data);
+  if (data === "m_focus" || data.startsWith("f_")) return focusAction(env, chatId, msgId, data);
   return showMenu(env, chatId);
 }
 
@@ -226,6 +228,8 @@ async function todayText(env, chatId, isMorning = false) {
   const done = await dayDone(env, chatId, d, habits, gym);
   const todo = habits.filter((h) => expected(h, d, gym) && !done[h.id] && h.id !== "sleep");
   if (todo.length) lines.push("", `<b>Today's habits:</b> ${esc(todo.map((h) => h.name).join(", "))}`);
+  const fm = await focusMinutes(env, chatId, d, d);
+  if (fm) lines.push("", `<b>Focus today:</b> ${fmtMin(fm)}`);
   return lines.join("\n");
 }
 
@@ -619,6 +623,21 @@ async function answer(env, chatId, what, text) {
     }
     return applyRemind(env, chatId, what.slice(5), `${m[1].padStart(2, "0")}${(m[2] || "00")}`);
   }
+  if (what === "focus") {
+    await env.LIFE.put(`${chatId}:focusDraft`, text.slice(0, 60));
+    return send(env, chatId, `Focus on <b>${esc(text.slice(0, 60))}</b>. How long?`, {
+      reply_markup: kb([[["25 min", "f_len_25"], ["50 min", "f_len_50"], ["90 min", "f_len_90"]], [["Other", "f_custom"], ["Cancel", "f_cancel"]]]),
+    });
+  }
+  if (what === "focuslen") {
+    const n = parseInt(text, 10);
+    if (!(n >= 1 && n <= 240)) {
+      await env.LIFE.put(`${chatId}:awaiting`, what);
+      return send(env, chatId, "Send minutes from 1 to 240, for example <code>40</code>, or /cancel.");
+    }
+    const draft = (await env.LIFE.get(`${chatId}:focusDraft`)) || "Focus";
+    return focusStart(env, chatId, null, draft, n);
+  }
   if (what === "habit") {
     const habits = await getHabits(env, chatId);
     habits.push({ id: `c${Date.now().toString(36)}`, name: text.slice(0, 30) });
@@ -649,6 +668,121 @@ async function settings(env, chatId, data, note = "") {
     return send(env, chatId, `${note ? note + "\n\n" : ""}<b>Your daily habits</b>\n${habits.map((h) => `• ${esc(h.name)}`).join("\n")}${gymNote}\n\nPlan at 08:00, check-in at 22:00.`, { reply_markup: kb(rows) });
   }
   return showMenu(env, chatId);
+}
+
+// ---------- focus timer ----------
+
+function clock(ts) {
+  return new Date(ts + 5 * 3600 * 1000).toISOString().slice(11, 16); // Tashkent HH:MM
+}
+function fmtMin(m) {
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+}
+async function focusMinutes(env, chatId, from, to) {
+  const log = await getJSON(env, `${chatId}:focuslog`, {});
+  let sum = 0;
+  for (const [d, list] of Object.entries(log)) if (d >= from && d <= to) for (const x of list) sum += x.mins;
+  return sum;
+}
+async function logFocus(env, chatId, what, mins) {
+  if (mins < 1) return;
+  const log = await getJSON(env, `${chatId}:focuslog`, {});
+  const d = today();
+  (log[d] = log[d] || []).push({ what, mins });
+  const keep = addDays(d, -60);
+  for (const k of Object.keys(log)) if (k < keep) delete log[k];
+  await putJSON(env, `${chatId}:focuslog`, log);
+}
+function runningKb() {
+  return kb([[["Stop", "f_stop"], ["+10 min", "f_more"]]]);
+}
+async function focusTotals(env, chatId) {
+  const d = today();
+  const t = await focusMinutes(env, chatId, d, d);
+  const w = await focusMinutes(env, chatId, weekStart(d), d);
+  return `Focus today: ${fmtMin(t)}. This week: ${fmtMin(w)}.`;
+}
+
+async function focusStart(env, chatId, msgId, what, mins) {
+  const now = Date.now();
+  const f = { what, mins, start: now, end: now + mins * 60000 };
+  await putJSON(env, `${chatId}:focus`, f);
+  await putJSON(env, `${chatId}:focusLast`, { what, mins });
+  const text = `<b>Focus: ${esc(what)}</b>\n${mins} min, until ${clock(f.end)}.\nPhone face down. I'll tell you when time is up.`;
+  if (msgId) return tg(env, "editMessageText", { chat_id: chatId, message_id: msgId, text, parse_mode: "HTML", reply_markup: runningKb() });
+  return send(env, chatId, text, { reply_markup: runningKb() });
+}
+
+async function focusAction(env, chatId, msgId, data) {
+  const f = await getJSON(env, `${chatId}:focus`, null);
+  if (data === "m_focus") {
+    if (f && !f.isBreak) {
+      const left = Math.max(0, Math.ceil((f.end - Date.now()) / 60000));
+      return send(env, chatId, `<b>Focus: ${esc(f.what)}</b>\n${left} min left, until ${clock(f.end)}.`, { reply_markup: runningKb() });
+    }
+    if (f && f.isBreak) await env.LIFE.delete(`${chatId}:focus`);
+    const last = await getJSON(env, `${chatId}:focusLast`, null);
+    const totals = await focusTotals(env, chatId);
+    if (last) {
+      await env.LIFE.put(`${chatId}:awaiting`, "focus");
+      return send(env, chatId, `${totals}\n\nWhat are you focusing on? Type it, for example <code>Russian words</code>.`, {
+        reply_markup: kb([[[`Again: ${last.what} (${last.mins} min)`.slice(0, 60), "f_again"]], [["Cancel", "f_cancel"]]]),
+      });
+    }
+    return ask(env, chatId, "focus", `${totals}\n\nWhat are you focusing on? Type it, for example <code>Russian words</code>.`);
+  }
+  if (data.startsWith("f_len_")) {
+    const draft = (await env.LIFE.get(`${chatId}:focusDraft`)) || "Focus";
+    return focusStart(env, chatId, msgId, draft, parseInt(data.slice(6), 10));
+  }
+  if (data === "f_custom") return ask(env, chatId, "focuslen", "How many minutes? For example <code>40</code>.");
+  if (data === "f_again") {
+    await env.LIFE.delete(`${chatId}:awaiting`);
+    const last = await getJSON(env, `${chatId}:focusLast`, null);
+    if (!last) return focusAction(env, chatId, msgId, "m_focus");
+    return focusStart(env, chatId, null, last.what, last.mins);
+  }
+  if (data === "f_cancel") {
+    await env.LIFE.delete(`${chatId}:awaiting`);
+    return tg(env, "editMessageText", { chat_id: chatId, message_id: msgId, text: "Cancelled." });
+  }
+  if (data === "f_more") {
+    if (!f || f.isBreak) return send(env, chatId, "No focus running.");
+    f.end += 10 * 60000;
+    f.mins += 10;
+    await putJSON(env, `${chatId}:focus`, f);
+    return tg(env, "editMessageText", { chat_id: chatId, message_id: msgId, parse_mode: "HTML", text: `<b>Focus: ${esc(f.what)}</b>\nExtended to ${f.mins} min, until ${clock(f.end)}.`, reply_markup: runningKb() });
+  }
+  if (data === "f_stop") {
+    if (!f || f.isBreak) return send(env, chatId, "No focus running.");
+    await env.LIFE.delete(`${chatId}:focus`);
+    const done = Math.round((Date.now() - f.start) / 60000);
+    await logFocus(env, chatId, f.what, done);
+    return tg(env, "editMessageText", { chat_id: chatId, message_id: msgId, parse_mode: "HTML", text: `Stopped. <b>${fmtMin(done)}</b> on ${esc(f.what)}.\n${await focusTotals(env, chatId)}`, reply_markup: kb([[["Start again", "f_again"], ["Menu", "m_menu"]]]) });
+  }
+  if (data === "f_break") {
+    const now = Date.now();
+    await putJSON(env, `${chatId}:focus`, { what: "Break", isBreak: true, start: now, end: now + 10 * 60000 });
+    return tg(env, "editMessageText", { chat_id: chatId, message_id: msgId, text: `Break until ${clock(now + 10 * 60000)}. Stand up, drink water.` });
+  }
+  return showMenu(env, chatId);
+}
+
+// Runs every minute from the cron.
+async function focusTick(env, chatId) {
+  const f = await getJSON(env, `${chatId}:focus`, null);
+  if (!f || Date.now() < f.end) return;
+  await env.LIFE.delete(`${chatId}:focus`);
+  if (f.isBreak) {
+    const last = await getJSON(env, `${chatId}:focusLast`, null);
+    return send(env, chatId, "<b>Break is over.</b> Back to work?", {
+      reply_markup: kb([[[last ? `Again: ${last.what}`.slice(0, 60) : "Start focus", last ? "f_again" : "m_focus"]], [["Not now", "m_menu"]]]),
+    });
+  }
+  await logFocus(env, chatId, f.what, f.mins);
+  return send(env, chatId, `<b>Time's up.</b> ${fmtMin(f.mins)} on ${esc(f.what)}. Good work.\n${await focusTotals(env, chatId)}`, {
+    reply_markup: kb([[["10 min break", "f_break"], ["Another round", "f_again"]], [["Menu", "m_menu"]]]),
+  });
 }
 
 // ---------- weekly picture ----------
