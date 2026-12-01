@@ -50,6 +50,17 @@ export default {
       ctx.waitUntil(handle(update, env).catch((e) => console.log("error", e && e.stack)));
       return new Response("ok");
     }
+    if (url.pathname === "/tts-check") {
+      // Shows whether Chinese voice works, without sending anything.
+      if (!env.AI) return Response.json({ ai: false });
+      try {
+        const r = await env.AI.run("@cf/myshell-ai/melotts", { prompt: "你好。", lang: "zh" });
+        const b = await toBytes(r);
+        return Response.json({ ai: true, type: typeof r, ctor: r?.constructor?.name, keys: r && typeof r === "object" ? Object.keys(r) : null, bytes: b ? b.length : 0, head: b ? [...b.slice(0, 4)] : null });
+      } catch (e) {
+        return Response.json({ ai: true, error: String(e && e.message) });
+      }
+    }
     return new Response("Perfecto Discipline Log is running.");
   },
 
@@ -338,17 +349,32 @@ async function speak(env, text) {
   if (!env.AI) return null;
   try {
     const r = await env.AI.run("@cf/myshell-ai/melotts", { prompt: text, lang: "zh" });
-    let bin;
-    if (r && typeof r.audio === "string") bin = Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0));
-    else if (r instanceof ReadableStream) bin = new Uint8Array(await new Response(r).arrayBuffer());
-    else if (r instanceof ArrayBuffer) bin = new Uint8Array(r);
-    if (!bin || !bin.length) return null;
+    const bin = await toBytes(r);
+    if (!bin || !bin.length) {
+      console.log("tts empty", typeof r, r && r.constructor && r.constructor.name, r && typeof r === "object" ? Object.keys(r).join(",") : "");
+      return null;
+    }
     await env.LIFE.put(key, bin, { expirationTtl: 60 * 60 * 24 * 90 });
     return bin;
   } catch (e) {
-    console.log("tts", e && e.message);
+    console.log("tts error", e && e.message);
+    await env.LIFE.put("tts:lastError", String((e && e.message) || e).slice(0, 300));
     return null;
   }
+}
+
+// The model can answer with base64 text, raw bytes, a stream or { audio }.
+async function toBytes(x) {
+  if (!x) return null;
+  if (typeof x === "string") { try { return Uint8Array.from(atob(x.replace(/^data:[^,]*,/, "")), (c) => c.charCodeAt(0)); } catch { return null; } }
+  if (x instanceof Uint8Array) return x;
+  if (x instanceof ArrayBuffer) return new Uint8Array(x);
+  if (ArrayBuffer.isView(x)) return new Uint8Array(x.buffer, x.byteOffset, x.byteLength);
+  if (typeof x.getReader === "function") return new Uint8Array(await new Response(x).arrayBuffer());
+  if (typeof x.arrayBuffer === "function") return new Uint8Array(await x.arrayBuffer());
+  if (x.audio !== undefined) return toBytes(x.audio);
+  if (x.result !== undefined) return toBytes(x.result);
+  return null;
 }
 
 async function sendVoice(env, chatId, audio, caption, replyMarkup) {
