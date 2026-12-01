@@ -107,7 +107,7 @@ async function handle(update, env) {
   await remember(env, chatId);
 
   if (data === "m_menu") return showMenu(env, chatId);
-  if (data === "m_today") return send(env, chatId, await todayText(env, chatId), { reply_markup: kb([[["Check-in", "m_check"], ["Menu", "m_menu"]]]) });
+  if (data === "m_today") return sendToday(env, chatId, false);
   if (data === "m_check") return sendCheckin(env, chatId, false);
   if (data.startsWith("h_")) return toggleHabit(env, chatId, msgId, data.slice(2));
   if (data === "c_done") return checkinDone(env, chatId, msgId);
@@ -203,7 +203,7 @@ async function dayDone(env, chatId, d, habits, gym) {
 // ---------- morning plan ----------
 
 async function morning(env, chatId) {
-  await send(env, chatId, await todayText(env, chatId, true), { reply_markup: kb([[["Quiz me", "q_start"], ["My tasks", "m_tasks"]]]) });
+  await sendToday(env, chatId, true);
   // Monday morning: last week's picture
   if (new Date(Date.parse(today())).getUTCDay() === 1) await sendWeek(env, chatId, addDays(weekStart(today()), -7));
 }
@@ -783,6 +783,115 @@ async function focusTick(env, chatId) {
   return send(env, chatId, `<b>Time's up.</b> ${fmtMin(f.mins)} on ${esc(f.what)}. Good work.\n${await focusTotals(env, chatId)}`, {
     reply_markup: kb([[["10 min break", "f_break"], ["Another round", "f_again"]], [["Menu", "m_menu"]]]),
   });
+}
+
+// ---------- today picture ----------
+
+const TODAY_KB = kb([[["Focus", "m_focus"], ["Check-in", "m_check"]], [["Quiz me", "q_start"], ["My tasks", "m_tasks"]], [["Menu", "m_menu"]]]);
+
+async function sendToday(env, chatId, isMorning) {
+  const d = today();
+  const tasks = sortTasks((await getJSON(env, `${chatId}:tasks`, [])).filter((t) => !t.done));
+  const habits = await getHabits(env, chatId);
+  const gym = await gymInfo(env, chatId);
+  const done = await dayDone(env, chatId, d, habits, gym);
+  const list = habits.filter((h) => expected(h, d, gym)).map((h) => ({ name: h.name, ok: !!done[h.id] }));
+  const okN = list.filter((h) => h.ok).length;
+  const score = list.length ? Math.round((okN / list.length) * 100) : 0;
+  const { ru, zh } = await todaysWords(env, chatId, d);
+  const idea = await contentIdea(env, chatId);
+  const focusToday = await focusMinutes(env, chatId, d, d);
+  const focusWeek = await focusMinutes(env, chatId, weekStart(d), d);
+  const wd = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"][new Date(Date.parse(d)).getUTCDay()];
+
+  const caption = `${isMorning ? "<b>Good morning, Perfecto.</b> " : "<b>Today</b>, "}${pretty(d)}\n` +
+    `${tasks.length ? `Top task: ${esc(tasks[0].text)}` : "No tasks yet. Send me one any time."}\n` +
+    `Habits: ${okN}/${list.length} done.${focusToday ? ` Focus: ${fmtMin(focusToday)}.` : ""}`;
+
+  if (env.CF_ACCOUNT_ID && env.CF_API_TOKEN) {
+    const html = todayHTML({
+      dateLabel: `${wd} · ${pretty(d).toUpperCase()}`,
+      morning: isMorning,
+      tasks: tasks.slice(0, 3).map((t) => ({ text: t.text, due: t.due ? dueLabel(t).replace("overdue, was ", "overdue · ") : "", late: !!t.due && t.due < d })),
+      more: Math.max(0, tasks.length - 3),
+      habits: list, score, okN, ru, zh, idea, focusToday, focusWeek,
+    });
+    if (await sendPicture(env, chatId, html, 1080, 1350, caption, TODAY_KB)) return;
+  }
+  return send(env, chatId, await todayText(env, chatId, isMorning), { reply_markup: TODAY_KB });
+}
+
+function todayHTML({ dateLabel, morning, tasks, more, habits, score, okN, ru, zh, idea, focusToday, focusWeek }) {
+  const a = ACCENT;
+  const ring = 2 * Math.PI * 88;
+  const tick = `<svg viewBox="0 0 24 24" class="ck"><circle cx="12" cy="12" r="11" fill="${a}"/><path d="M6.5 12.5l3.5 3.5 7.5-8" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const pri = tasks.length
+    ? tasks.map((t, i) => `<div class="p"><div class="pn ru">${i + 1}</div><div class="pt">${esc(t.text)}</div>${t.due ? `<div class="chip${t.late ? " late" : ""}">${esc(t.due.toUpperCase())}</div>` : ""}</div>`).join("")
+    : `<div class="empty">No tasks yet. Send the bot one any time.</div>`;
+  const hab = habits.slice(0, 6).map((h) => `<div class="h">${h.ok ? tick : `<span class="no"></span>`}<span class="${h.ok ? "hd" : ""}">${esc(h.name)}</span></div>`).join("") || `<div class="empty">Rest day.</div>`;
+  const fm = (m) => (m >= 60 ? `${Math.floor(m / 60)}<small>H</small> ${m % 60}<small>M</small>` : `${m}<small>MIN</small>`);
+  return `<!doctype html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Russo+One&family=Noto+Sans+SC:wght@500;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:1350px;overflow:hidden;background:#060608;color:#e8e8ee;font-family:'Rajdhani','Inter',sans-serif;position:relative}
+.bg{position:absolute;inset:0;background:radial-gradient(800px 600px at 15% 0%, ${a}22, transparent 60%),radial-gradient(700px 600px at 100% 100%, ${a}18, transparent 60%),
+ repeating-linear-gradient(120deg, transparent 0 140px, rgba(255,255,255,.025) 140px 150px, transparent 150px 330px),linear-gradient(160deg,#0d0d12,#050507)}
+.art{position:absolute;left:0;top:0;width:500px;height:390px;background:url('${ART}') center top/cover;filter:grayscale(1) brightness(.9);
+ -webkit-mask-image:radial-gradient(ellipse 50% 62% at 45% 36%, #000 45%, transparent 100%);mask-image:radial-gradient(ellipse 50% 62% at 45% 36%, #000 45%, transparent 100%)}
+.ru{font-family:'Russo One','Inter',sans-serif;font-style:italic}
+.silver{background:linear-gradient(180deg,#fff 0%,#c9c9d4 45%,#7d7d8c 100%);-webkit-background-clip:text;color:transparent}
+.head{position:absolute;right:56px;top:40px;text-align:right}
+.t{font-size:108px;line-height:1}
+.date{margin-top:12px;display:inline-block;padding:8px 26px;border:1.5px solid rgba(255,255,255,.18);transform:skewX(-18deg)}
+.date span{display:inline-block;transform:skewX(18deg);font-size:24px;color:#d6d6e0;letter-spacing:1px}
+.tag{margin-top:14px;font-size:19px;letter-spacing:7px;color:#9a9aa8;font-weight:600;font-style:italic}
+.score{position:absolute;right:60px;top:262px;width:130px;height:130px}
+.score svg{width:130px;height:130px}
+.score .n{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.score .n b{font-size:34px;color:#fff}.score .n i{font-style:normal;font-size:11px;letter-spacing:3px;color:#9a9aa8;font-weight:600}
+.box{position:absolute;border:1.5px solid rgba(255,255,255,.14);border-radius:16px;background:rgba(8,8,12,.86);padding:20px 26px;overflow:hidden}
+.l{font-size:17px;letter-spacing:4px;color:#9a9aa8;font-weight:700;margin-bottom:12px;display:flex;justify-content:space-between}
+.l em{font-style:normal;color:${a}}
+.pri{left:40px;right:40px;top:410px;height:228px}
+.p{display:flex;align-items:center;gap:18px;height:50px;border-bottom:1px solid rgba(255,255,255,.07)}
+.p:last-child{border-bottom:0}
+.pn{width:38px;height:38px;flex:none;border-radius:10px;background:${a};color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-style:normal}
+.pt{flex:1;font-size:27px;font-weight:700;color:#f0f0f5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{flex:none;font-size:15px;letter-spacing:2px;font-weight:700;color:#cfcfe0;border:1.5px solid rgba(255,255,255,.2);border-radius:8px;padding:4px 10px}
+.chip.late{color:#ff7a86;border-color:#ff7a8666}
+.empty{font-size:24px;color:#8a8a96;font-weight:600}
+.hab{left:40px;width:600px;top:658px;height:270px}
+.h{display:flex;align-items:center;gap:14px;height:34px;font-size:23px;font-weight:700;color:#cfcfd8}
+.h .hd{color:#fff}.ck{width:26px;height:26px;flex:none}
+.no{width:24px;height:24px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.25)}
+.foc{left:660px;right:40px;top:658px;height:270px;text-align:center}
+.fv{font-size:72px;color:${a};line-height:1.05;margin-top:18px}.fv small{font-size:26px;margin-left:2px;color:#b9a8ff}
+.fx{font-size:20px;color:#9a9aa8;font-weight:600;margin-top:16px;letter-spacing:2px}
+.w{top:948px;height:250px}
+.wru{left:40px;width:490px}.wzh{left:550px;right:40px}
+.wr{display:flex;align-items:baseline;gap:12px;height:37px;white-space:nowrap;overflow:hidden}
+.wr b{font-size:25px;color:#fff;font-weight:700}
+.wr i{font-style:normal;font-size:17px;color:#8f8fa0;font-weight:600}
+.wr span{margin-left:auto;font-size:19px;color:#cfcfd8;font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.zh b{font-family:'Noto Sans SC',sans-serif;font-size:26px}
+.idea{left:40px;right:40px;top:1218px;height:96px;padding:16px 26px}
+.idea .l{margin-bottom:6px}
+.it{font-size:21px;line-height:1.25;color:#dcdce6;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.motto{position:absolute;left:0;right:0;bottom:10px;text-align:center;font-size:15px;letter-spacing:9px;color:#5f5f6c;font-weight:600;font-style:italic}
+</style></head><body><div class="bg"></div><div class="art"></div>
+<div class="head"><div class="t ru silver">${morning ? "GOOD<br>MORNING" : "TODAY"}</div><div class="date ru"><span>${esc(dateLabel)}</span></div><div class="tag">NO EXCUSES  •  JUST PROGRESS</div></div>
+${morning ? "" : `<div class="score"><svg viewBox="0 0 220 220"><circle cx="110" cy="110" r="88" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="16"/>
+<circle cx="110" cy="110" r="88" fill="none" stroke="${a}" stroke-width="16" stroke-linecap="round" stroke-dasharray="${(ring * score) / 100} ${ring}" transform="rotate(-90 110 110)"/></svg>
+<div class="n"><b class="ru">${score}%</b><i>HABITS</i></div></div>`}
+<div class="box pri"><div class="l">TOP 3 PRIORITIES${more ? `<em>+${more} MORE</em>` : ""}</div>${pri}</div>
+<div class="box hab"><div class="l">HABITS TODAY<em>${okN}/${habits.length}</em></div>${hab}</div>
+<div class="box foc"><div class="l" style="justify-content:center">FOCUS TODAY</div><div class="fv ru">${fm(focusToday)}</div><div class="fx">THIS WEEK: ${esc(fmtMin(focusWeek).toUpperCase())}</div></div>
+<div class="box w wru"><div class="l">RUSSIAN</div>${ru.map(([w, t, m]) => `<div class="wr"><b>${esc(w)}</b><i>${esc(t)}</i><span>${esc(m)}</span></div>`).join("")}</div>
+<div class="box w wzh zh"><div class="l">CHINESE</div>${zh.map(([w, p, m]) => `<div class="wr"><b>${esc(w)}</b><i>${esc(p)}</i><span>${esc(m)}</span></div>`).join("")}</div>
+<div class="box idea"><div class="l">CONTENT IDEA</div><div class="it">${esc(idea || "Film one text-only office video for Regant today.")}</div></div>
+<div class="motto">CONSISTENCY  •  RESULTS</div>
+</body></html>`;
 }
 
 // ---------- weekly picture ----------
