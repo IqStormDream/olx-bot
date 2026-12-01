@@ -9,6 +9,7 @@
 //   Bindings (KV namespace):
 //     LIFE -> create new namespace "life"
 //     GYM  -> your existing "gym" namespace (optional: fills in the gym habit automatically)
+//   Bindings (Workers AI): AI   (voice for Chinese words)
 //   Trigger events (Cron): "* * * * *" (every minute: focus timer, reminders, 08:00 plan, 22:00 check-in)
 // Then open https://<this-worker>.workers.dev/setup once.
 
@@ -121,7 +122,10 @@ async function handle(update, env) {
   if (data.startsWith("tx_")) return taskDone(env, chatId, msgId, data.slice(3), true);
   if (data === "m_ideas") return showIdeas(env, chatId);
   if (data.startsWith("id_del_")) return ideaDelete(env, chatId, data.slice(7));
-  if (data === "m_words") return send(env, chatId, await wordsText(env, chatId, today()), { reply_markup: kb([[["Quiz me", "q_start"], ["Menu", "m_menu"]]]) });
+  if (data === "m_words") return send(env, chatId, await wordsText(env, chatId, today()), { reply_markup: WORDS_KB });
+  if (data === "zh_listen") return listenWords(env, chatId);
+  if (data === "lq_start") return listenQuizStart(env, chatId);
+  if (data.startsWith("lq_")) return listenQuizAnswer(env, chatId, msgId, data.slice(3));
   if (data === "q_start") return quizStart(env, chatId);
   if (data.startsWith("q_")) return quizAnswer(env, chatId, msgId, data.slice(2));
   if (data === "m_week") return sendWeek(env, chatId, weekStart(today()));
@@ -268,7 +272,7 @@ async function getStart(env, chatId) {
 async function wordsText(env, chatId, d, short = false) {
   const { ru, zh } = await todaysWords(env, chatId, d);
   const lines = [`<b>Russian words</b>`, ...ru.map(([w, t, m]) => `${esc(w)} (${esc(t)}): ${esc(m)}`), "", `<b>Chinese words</b>`, ...zh.map(([w, p, m]) => `${esc(w)} (${esc(p)}): ${esc(m)}`)];
-  if (!short) lines.push("", "Tap Quiz me to test yourself. A quiz counts as practice for both languages.");
+  if (!short) lines.push("", "Tap Listen to hear the Chinese words. Quiz me or Listening quiz counts as practice.");
   return lines.join("\n");
 }
 
@@ -321,6 +325,106 @@ async function quizAnswer(env, chatId, msgId, arg) {
   log[today()] = { ...(log[today()] || {}), ru: true, zh: true };
   await putJSON(env, `${chatId}:log`, log);
   return send(env, chatId, `Quiz done: <b>${quiz.score}/${quiz.qs.length}</b>. Russian and Chinese practice ticked for today.`, { reply_markup: kb([[["Again", "q_start"], ["Menu", "m_menu"]]]) });
+}
+
+// ---------- Chinese voice ----------
+
+const WORDS_KB = kb([[["Listen (Chinese)", "zh_listen"], ["Listening quiz", "lq_start"]], [["Quiz me", "q_start"], ["Menu", "m_menu"]]]);
+
+async function speak(env, text) {
+  const key = `tts:${await sha(text, 24)}`;
+  const cached = await env.LIFE.get(key, "arrayBuffer");
+  if (cached) return new Uint8Array(cached);
+  if (!env.AI) return null;
+  try {
+    const r = await env.AI.run("@cf/myshell-ai/melotts", { prompt: text, lang: "zh" });
+    let bin;
+    if (r && typeof r.audio === "string") bin = Uint8Array.from(atob(r.audio), (c) => c.charCodeAt(0));
+    else if (r instanceof ReadableStream) bin = new Uint8Array(await new Response(r).arrayBuffer());
+    else if (r instanceof ArrayBuffer) bin = new Uint8Array(r);
+    if (!bin || !bin.length) return null;
+    await env.LIFE.put(key, bin, { expirationTtl: 60 * 60 * 24 * 90 });
+    return bin;
+  } catch (e) {
+    console.log("tts", e && e.message);
+    return null;
+  }
+}
+
+async function sendVoice(env, chatId, audio, caption, replyMarkup) {
+  const form = new FormData();
+  form.append("chat_id", String(chatId));
+  form.append("caption", caption);
+  form.append("parse_mode", "HTML");
+  if (replyMarkup) form.append("reply_markup", JSON.stringify(replyMarkup));
+  form.append("voice", new Blob([audio], { type: "audio/mpeg" }), "word.mp3");
+  return (await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendVoice`, { method: "POST", body: form })).json()).ok;
+}
+
+const NO_VOICE = "Voice isn't switched on yet: the AI binding is missing in Cloudflare.";
+
+async function listenWords(env, chatId) {
+  const { zh } = await todaysWords(env, chatId, today());
+  await tg(env, "sendChatAction", { chat_id: chatId, action: "record_voice" });
+  for (const [w, p, m] of zh) {
+    const audio = await speak(env, `${w}。${w}。`); // said twice
+    if (!audio) return send(env, chatId, NO_VOICE);
+    await sendVoice(env, chatId, audio, `<b>${esc(w)}</b>  ${esc(p)}  ·  ${esc(m)}`);
+  }
+  return send(env, chatId, "Repeat each one out loud twice. Then try the Listening quiz.", { reply_markup: kb([[["Listening quiz", "lq_start"], ["Menu", "m_menu"]]]) });
+}
+
+// Words you've already seen (all days so far), for the listening quiz.
+async function learnedZh(env, chatId) {
+  const w = await words();
+  const start = await getStart(env, chatId);
+  const n = Math.max(0, Math.round((Date.parse(today()) - Date.parse(start)) / 86400000));
+  const count = Math.min(w.zh.length, (n + 1) * WORDS_PER_DAY);
+  return w.zh.slice(0, count); // day n shows words n*5 .. n*5+4
+}
+
+async function listenQuizStart(env, chatId) {
+  const pool = await learnedZh(env, chatId);
+  const all = (await words()).zh;
+  const picks = pool.slice().sort(() => Math.random() - 0.5).slice(0, 5);
+  const qs = picks.map((item) => {
+    const wrong = [];
+    // skip words that sound the same (他 and 她 are both "tā")
+    while (wrong.length < 3) { const [, xp, x] = all[Math.floor(Math.random() * all.length)]; if (x !== item[2] && xp !== item[1] && !wrong.includes(x)) wrong.push(x); }
+    const options = [item[2], ...wrong].sort(() => Math.random() - 0.5);
+    return { item, options, answer: options.indexOf(item[2]) };
+  });
+  const quiz = { qs, i: 0, score: 0 };
+  await putJSON(env, `${chatId}:lquiz`, quiz);
+  return listenAsk(env, chatId, quiz);
+}
+
+async function listenAsk(env, chatId, quiz) {
+  const q = quiz.qs[quiz.i];
+  await tg(env, "sendChatAction", { chat_id: chatId, action: "record_voice" });
+  const audio = await speak(env, `${q.item[0]}。${q.item[0]}。`);
+  if (!audio) return send(env, chatId, NO_VOICE);
+  return sendVoice(env, chatId, audio, `<b>Listen ${quiz.i + 1}/${quiz.qs.length}.</b> What does it mean?`, kb(q.options.map((o, j) => [[o, `lq_${j}`]])));
+}
+
+async function listenQuizAnswer(env, chatId, msgId, arg) {
+  const quiz = await getJSON(env, `${chatId}:lquiz`, null);
+  if (!quiz) return listenQuizStart(env, chatId);
+  const q = quiz.qs[quiz.i];
+  const right = parseInt(arg, 10) === q.answer;
+  if (right) quiz.score++;
+  const [w, p, m] = q.item;
+  await tg(env, "editMessageCaption", { chat_id: chatId, message_id: msgId, parse_mode: "HTML", caption: `${right ? "Correct." : "Not quite."} <b>${esc(w)}</b>  ${esc(p)}  ·  ${esc(m)}`, reply_markup: { inline_keyboard: [] } });
+  quiz.i++;
+  if (quiz.i < quiz.qs.length) {
+    await putJSON(env, `${chatId}:lquiz`, quiz);
+    return listenAsk(env, chatId, quiz);
+  }
+  await env.LIFE.delete(`${chatId}:lquiz`);
+  const log = await getJSON(env, `${chatId}:log`, {});
+  log[today()] = { ...(log[today()] || {}), zh: true };
+  await putJSON(env, `${chatId}:log`, log);
+  return send(env, chatId, `Listening quiz: <b>${quiz.score}/${quiz.qs.length}</b>. Chinese practice ticked for today.`, { reply_markup: kb([[["Again", "lq_start"], ["Listen to today's words", "zh_listen"]], [["Menu", "m_menu"]]]) });
 }
 
 // ---------- check-in ----------
