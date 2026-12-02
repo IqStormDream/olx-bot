@@ -1,6 +1,6 @@
 {
-  "updated": "2 Dec 2026, 09:00",
-  "best_today": "Regant: film 'My coffee sounded weird this morning' in the office today, because it is the newest Reel gag (Later, 27 Nov, example 188K views), it is one shot at your desk and the music stopping is a perfect hook for a New Year offer.",
+  "updated": "2 Dec 2026, 19:00",
+  "best_today": "Regant: film 'I feel like I haven't done much this year' today, because it is the newest recap trend (NapoleonCat 1 Dec, example 480K+ views in its first week), you can build it from clips already on your phone, and it only works until New Year.",
   "menus": {
     "main": {
       "text": "What do you need?",
@@ -86,66 +86,61 @@
     "uz": {
       "title": "Uzbek trending ad reels",
       "back": "regant",
-      "intro": "Still no viral Uzbek ad Reels with public Instagram links this morning; no site I can read lists Uzbek Reel trends with links. Two useful local notes instead:",
+      "intro": "Still no viral Uzbek ad Reels with public Instagram links tonight; the Uzbek and Russian sources I could read list no Reel links. Two useful local notes instead:",
       "items": [
         {
-          "title": "Keyword comment, then Telegram (Muna Media guide for Uzbekistan)",
+          "title": "Online buying in Uzbekistan grew 2.4 times in two years (Economist.kg, 2 Dec)",
           "link": "",
-          "note": "A Tashkent agency guide says the Reels that sell here open with a pain the viewer knows, then ask them to comment one word to get something free, and move the buyer to Telegram for the order. Do every version in Uzbek and Russian. For Regant: text 'Your gate is rusting again?' then 'Comment DARVOZA and we send you prices for profile pipe and sheet metal, cut to size.' Answer in DM, then send them to the Regant Telegram to order with delivery."
+          "note": "E-commerce turnover went from 13.3 trillion soums (2023) to 31.6 trillion soums (2025). People are used to ordering from the phone now. For Regant: every Reel should end with how to order without coming to the bazaar: 'Send the size in DM or Telegram, we cut it and deliver.' Show the delivery truck in the last shot."
         },
         {
-          "title": "Ad checks are getting stricter (Competition Committee, 9 Nov)",
+          "title": "Tashkent Instagram ad guide (101digital, updated 17 Oct)",
           "link": "",
-          "note": "The Committee for Competition and Consumer Rights now checks blogger and celebrity ads every day and punished 12 bloggers for misleading ads under the law 'On Advertising'. For Regant: only put real prices, real sizes (for example 'rebar 12 mm') and real delivery times on screen. No 'cheapest in Tashkent' unless you can prove it."
+          "note": "The agency says: keep Reels under 30 seconds, always make an Uzbek and a Russian version, target 15 to 25 km around the shop, ages 20 to 45, and give one clear action (message or call). Ad prices rise 20 to 40 percent around holidays. For Regant: boost one Reel about New Year gates now, before December prices go up, with 'Narx uchun yozing / Pishite dlya tseny' as the last text."
         }
       ]
     },
     "world": {
       "title": "Worldwide trending reels",
       "back": "regant",
-      "intro": "Fresh Reel formats worldwide (Later 27 Nov, Chatfuel 30 Nov, SocialPilot 1 Dec), each turned into a Regant ad:",
+      "intro": "Fresh Reel formats worldwide (NapoleonCat 1 Dec, SocialPilot 2 Dec), each turned into a Regant ad:",
       "items": [
         {
-          "title": "'My coffee sounded weird this morning' (Later 27 Nov, example 188K views)",
-          "link": "https://www.instagram.com/reel/DfNOAfKJRL7/",
-          "note": "A holiday song plays while you stir a coffee and stops the moment the spoon comes out, as if the cup was singing. For Regant: the same gag with the cutting saw or a hammer on a pipe. The song plays while metal is tapped and stops when the tool lifts. Text: 'My profile pipe sounded weird this morning.' Last line: 'Order your New Year gate. Regant, temir bozor.'"
+          "title": "'I feel like I haven't done much this year' (NapoleonCat 1 Dec, 480K+ views in first week)",
+          "link": "https://www.instagram.com/reel/DfnKK0av0w-/",
+          "note": "One ordinary clip per month, labelled January to December, on 'Coming Up Roses' by Harry Styles (150K+ Reels). It is an anti-highlight recap. For Regant: 12 clips from your phone: 'January: unloading rebar in the snow.' 'March: first gate of the year.' ... 'December: still here.' Last text: 'Didn't do much. Just sold a few thousand tons. Regant, temir bozor.'"
         },
         {
-          "title": "Christmas tree filming hack (SocialPilot, rising, 77K Reels)",
-          "link": "https://www.instagram.com/reels/audio/1290507644989845/",
-          "note": "Film with very low exposure so only the lights glow, on The Polar Express audio. For Regant: put a string of New Year lights along a stack of pipes or a finished gate in the evening, lower the exposure, film slowly. Text: 'Even metal gets ready for New Year.' End: 'Gates and fences before 31 December. Regant.'"
+          "title": "DROP IT LIKE IT'S HOT x STAYIN' ALIVE (SocialPilot, peak, 736K Reels)",
+          "link": "https://www.instagram.com/reels/audio/35471216759159857/",
+          "note": "A zoomed-in clip of a product or a lift with one encouraging line on screen. For Regant: slow zoom on a bundle of rebar 12 mm on the truck. Text: 'Your house will be stayin' alive for 50 years.' Last: 'Rebar cut to size and delivered. Regant.'"
         },
         {
-          "title": "'This right here? 10/10' (SocialPilot, rising, 66K Reels)",
-          "link": "https://www.instagram.com/reels/audio/800286478582254/",
-          "note": "Show one thing up close, then rate it. For Regant: close-ups of a clean weld, a straight sheet cut, a tied bundle of rebar on the truck. Text on each: 'This right here? 10/10.' Last: 'Cut to size and delivered. Regant, temir bozor.'"
+          "title": "You Make My Dreams (Come True) (SocialPilot, peak, 984K Reels)",
+          "link": "https://www.instagram.com/reels/audio/456609875082993/",
+          "note": "Fast clips of a busy hour or a local opening, cut to the beat. For Regant: 8 to 10 one-second clips of a busy morning at temir bozor: truck arrives, pipes unloaded, saw cutting, client shaking hands, truck leaves. Text: 'Your dream house starts here.' Last: 'Regant, temir bozor. Delivery every day.'"
         }
       ]
     },
     "office": {
       "title": "Office videos, text only",
       "back": "regant",
-      "intro": "Film in the office: one calm shot (desk, calculator, phone, window to the bazaar), strong on-screen text, trending sound. Based on formats trending now:",
+      "intro": "Film in the office: one calm shot (desk, calculator, phone, window to the bazaar), strong on-screen text, trending sound. Big commercial songs may be locked for business accounts, so check the sound in the app first:",
       "items": [
         {
-          "title": "Comment 'December' to manifest (SocialPilot, peak, 1.1M Reels)",
-          "link": "https://www.instagram.com/reels/audio/489898171584480/",
-          "note": "Shot: slow shot of the desk with the calculator and a cup of tea, window to the bazaar behind, Cinnamon Girl audio. Text: 'Comment DEKABR and before New Year you get: a new gate, a roof that does not leak, and a price you like.' Second line: 'We answer every comment in DM. Regant, temir bozor.'"
+          "title": "Easy, Commodores (SocialPilot, peak, 142K Reels)",
+          "link": "https://www.instagram.com/reels/audio/894283254089544/",
+          "note": "Shot: calm top-down shot of the desk, your hand writes an order and types on the calculator, tea next to it. Text, one line at a time: 'How to order a gate from Regant:' '1. Send us the width and height.' '2. We count the price on this calculator.' '3. We cut, weld and deliver.' 'Easy like Sunday morning.'"
         },
         {
-          "title": "'Give me a sign' (SocialPilot, peak, 89K Reels)",
-          "link": "https://www.instagram.com/reels/audio/24985539141095254/",
-          "note": "Shot: you sit at the desk looking at the ceiling, then the phone on the desk rings and lights up. Text first: 'God, give me a sign that I should finally fix my gate.' Then on the phone ring: 'Regant: profile pipe 40x40, cut to size, delivery today.'"
+          "title": "Yellow, Coldplay: 'Hello December' (SocialPilot, rising, 65K Reels)",
+          "link": "https://www.instagram.com/reels/audio/1165523102698340/",
+          "note": "Shot: the office window to the bazaar in golden evening light, the price list on the monitor in front. Text: 'Hello December.' Then: 'Last month to finish your roof before the snow.' Then: 'Sheet metal 0.5 mm in stock. Cut to size.' Last: 'Regant, temir bozor.'"
         },
         {
-          "title": "'5 stages of being...' (Chatfuel, rising, example 159K views)",
-          "link": "https://www.instagram.com/reel/Deu5pB2yB20/",
-          "note": "Shot: five short clips at the same desk. Text title: '5 stages of being a manager at temir bozor in December.' Then: '1. Calm, tea, price list ready.' '2. Phone rings: they need a gate.' '3. Ten more calls: everyone needs a gate.' '4. Calculator stops working.' '5. We still deliver everything before 31 December.' Last: 'Regant.'"
-        },
-        {
-          "title": "'Who You Share it with' year-end thank you (SocialPilot, peak, 1.1M Reels)",
-          "link": "https://www.instagram.com/reels/audio/995577334805048/",
-          "note": "Shot: the desk at sunset, light from the bazaar window, no person needed. Text, one line at a time: 'Thank you to everyone who bought from us in 2026.' 'To the builders who call at 7 in the morning.' 'To the drivers who deliver in the rain.' 'To dad, who started this.' Last: 'See you in 2027. Regant, temir bozor.'"
+          "title": "white xmas, Sabrina Carpenter (SocialPilot, peak, 145K Reels)",
+          "link": "https://www.instagram.com/reels/audio/721741863307134/",
+          "note": "Shot: the monitor with the price list, a new product line highlighted on every beat. Text on each beat: 'Profile pipe 40x40.' 'Rebar 12 mm.' 'Sheet metal 0.5 mm.' 'Gate frames.' 'Delivery today.' Last: 'Your New Year list, all in one shop. Regant.' Put real prices next to each line."
         }
       ]
     },
@@ -155,9 +150,9 @@
       "intro": "",
       "items": [
         {
-          "title": "Deck The Halls (Jazz), Global Genius (peak, 971K Reels on SocialPilot, 1 Dec)",
-          "link": "https://www.instagram.com/reels/audio/228749304435329/",
-          "note": "The biggest festive sound this week, used by brands for New Year countdowns and offers. It has no lyrics, so it fits text-only office videos. For Regant: a 'days until New Year' countdown, one product per day on screen: 'Day 29: rebar 12 mm. Day 28: sheet metal 0.5 mm. Day 27: profile pipe 60x40.' Same desk shot every day, new text and price."
+          "title": "Three Hand Jack, Brian Withycombe (SocialPilot, rising, 188K Reels, 2 Dec)",
+          "link": "https://www.instagram.com/reels/audio/517103395702100/",
+          "note": "A rising sound that the page recommends for step-by-step clips and sale announcements. It replaces last week's Deck The Halls, which is at its peak. For Regant: a step-by-step of one order in 15 seconds, one step per beat: 'Order.' 'Measure.' 'Cut.' 'Weld.' 'Load.' 'Delivered.' End on the text 'December prices. Regant, temir bozor.' Check it is available on the business account first."
         }
       ]
     },
@@ -167,19 +162,19 @@
       "intro": "Quick to film alone, fresh this week:",
       "items": [
         {
-          "title": "'My coffee sounded weird this morning' (example 188K views)",
-          "link": "https://www.instagram.com/reel/DfNOAfKJRL7/",
-          "note": "One shot: stir a coffee while a holiday song plays, it stops when the spoon comes out. Your version: stir your protein shaker before the gym, the song stops when you take the spoon out, you look at the camera confused. Text: 'My pre-workout sounded weird this morning.' Worth it: 5/5"
+          "title": "'I feel like I haven't done much this year' (480K+ views in first week)",
+          "link": "https://www.instagram.com/reel/DfnKK0av0w-/",
+          "note": "One plain clip per month from your camera roll, labelled by month, on 'Coming Up Roses'. Your version: 'January: first day at the gym.' 'April: dad let me run the shop alone.' 'August: new PR on deadlift.' 'December: still showing up.' Caption: a lesson about small days adding up. Worth it: 5/5"
         },
         {
-          "title": "'5 stages of being...' (rising, example 159K views)",
-          "link": "https://www.instagram.com/reel/Deu5pB2yB20/",
-          "note": "Five numbered clips, from confident to chaotic. Your version: '5 stages of being the son who works in his dad's shop': 1. First day, proud. 2. Learning every pipe size. 3. Customers call you by your dad's name. 4. Dad corrects your price in front of the client. 5. You finally sell a full truck alone. Caption lesson about earning respect. Worth it: 5/5"
+          "title": "'Nobody cares what you wear to...' (Later, 27 Nov)",
+          "link": "https://www.instagram.com/p/DfwinAwtmA5/",
+          "note": "Text 'nobody cares what you wear to [place]', then a fast montage of outfits on 'Runaway' by Kanye West. Your version: 'Nobody cares what you wear to the iron market.' Then cut through your outfits: work jacket with metal dust, gym fit, suit for a client meeting. Ends on you in the work jacket, proud. Worth it: 4/5"
         },
         {
-          "title": "'Get up, diva' pep talk (Later, 20 Nov)",
-          "link": "https://www.instagram.com/p/Dd4ee-TPx6a/",
-          "note": "Show a setback, then the comeback, on the pep-talk audio. Your version: you lying on the gym bench after a failed lift, the audio says get up, cut to you hitting the lift next week. Text: 'Failed the bench. Came back Monday.' Worth it: 4/5"
+          "title": "'oh yeah?' side quest (SocialPilot, peak, 339K Reels)",
+          "link": "https://www.instagram.com/reels/audio/712456295295826/",
+          "note": "A small adventure or 'side quest' cut to Steve Lacy's track. Your version: 'Side quest: dad sent me to buy one bolt.' Clips of you walking through the whole bazaar, tea with neighbours, gym on the way back, coming home two hours later with the bolt. Worth it: 4/5"
         }
       ]
     },
@@ -189,19 +184,19 @@
       "intro": "Needs props, a second person or exact timing, but has the biggest numbers:",
       "items": [
         {
-          "title": "Kung Fu Fighting bottle stack (New Engen, 164K Reels on the song)",
-          "link": "https://www.instagram.com/explore/search/keyword/?q=kung%20fu%20fighting%20bottle",
-          "note": "A kung fu pose and one kick knocks a bottle off the top of a stack, on Kung Fu Fighting by Carl Douglas. Needs a steady stack, a tripod and many takes to land the kick. Your version: in the gym, stack water bottles on a plate, kick off only the top one, text 'Leg day was worth it.' Or in the shop with empty paint cans. Worth it: 5/5"
+          "title": "'Housewife' duo choreography (NapoleonCat, about 190K Reels in two weeks)",
+          "link": "https://www.instagram.com/reel/De2dH0ZoZqY/",
+          "note": "Two people do the same routine side by side to Tate McRae's 'Housewife'. Needs a partner who learns the steps and many takes. Your version: you and your gym friend do the dance dead serious in gym clothes between sets, then a coach walks in. Text: 'When the coach says active rest.' Worth it: 4/5"
         },
         {
-          "title": "Wearing vs styling (Chatfuel, rising, 105 creators in 7 days, up from 23)",
-          "link": "https://www.instagram.com/explore/search/keyword/?q=wearing%20vs%20styling",
-          "note": "The same basic outfit shown twice: first just worn, then styled with a watch, jacket, hair, on the beat. Needs good clothes, a fixed camera and cuts on the beat. Your version: a plain black T-shirt worn at the gym, then the same T-shirt styled with a coat and watch for the city. Text: 'Wearing vs styling.' Worth it: 4/5"
+          "title": "Candle transformation (Later, 27 Nov)",
+          "link": "https://www.instagram.com/p/DefFAolN8pB/",
+          "note": "You blow out a candle and the cut shows a full new look, synced to the audio. Needs a tripod, the same position in both shots and an exact cut. Your version: blow the candle in a dusty work jacket in the shop, cut to you in a suit ready for New Year. Text: 'From temir bozor to the toy (wedding).' Worth it: 4/5"
         },
         {
-          "title": "Christmas tree filming hack (rising, 77K Reels)",
-          "link": "https://www.instagram.com/reels/audio/1290507644989845/",
-          "note": "Very low exposure so only the lights glow, on The Polar Express audio. The hard part is setting the camera by hand and slow, steady movement. Your version: an evening walk through the empty temir bozor with only the New Year lights visible, then the light on in your dad's office. Text: 'He is still working. That is why I am too.' Worth it: 4/5"
+          "title": "Vogue, Madonna: pose on every beat (SocialPilot, rising, 113K Reels)",
+          "link": "https://www.instagram.com/reels/audio/658302541207417/",
+          "note": "A new pose on every beat, cut exactly to the music. Needs someone to film and very tight editing. Your version: gym poses on each beat (front double biceps, side chest, lat spread), the last beat you pose with a sheet of metal in the shop. Text: 'Strike a pose. Even at work.' Worth it: 3/5"
         }
       ]
     }
