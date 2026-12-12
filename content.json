@@ -1,6 +1,6 @@
 {
-  "updated": "12 Dec 2026, 09:00",
-  "best_today": "Film 'What languages do you speak?' this morning: Later added it on 11 Dec, so it is one of the newest formats, you can shoot it alone in 15 minutes between the shop and the gym, and it shows your personality fast.",
+  "updated": "12 Dec 2026, 19:00",
+  "best_today": "Film 'Window to my world' from the office window this evening: SocialBee added it on 10 Dec, it needs only your phone and the view of the bazaar, and it works as a text-only Regant ad with no talking.",
   "menus": {
     "main": {
       "text": "What do you need?",
@@ -86,66 +86,71 @@
     "uz": {
       "title": "Uzbek trending ad reels",
       "back": "regant",
-      "intro": "This morning I still found no viral Uzbek ad Reels with public Instagram links. Uzbek and Russian searches return OLX ad-service listings, agency blogs and news about ad rules. Two useful local notes:",
+      "intro": "This evening I again found no viral Uzbek ad Reels with public Instagram links. Uzbek and Russian searches return OLX ad-service listings, agency blogs and news about ad rules. Two useful local notes:",
       "items": [
         {
-          "title": "Uzbekistan is checking social media ads more closely (Competition Committee, reported 9 Nov)",
+          "title": "Ad prices go up before New Year (Tashkent agency 101digital, guide updated 17 Oct)",
           "link": "",
-          "note": "The Committee says the advertising law covers every business and blogger: ads must not mislead or give a false picture of the product. They already fined 12 bloggers and watch 110 accounts daily. For Regant: show only real prices, real stock and real delivery times on screen. Do not write 'cheapest in Tashkent' unless you can prove it. Say 'today's price' and show the date."
+          "note": "Their guide says Instagram ad costs in Uzbekistan rise 20-40% before New Year, Navruz and other holidays. It also says: Reels ads under 30 seconds, subtitles in both Uzbek and Russian, and test 3-5 versions at 10-20 USD a day, then keep the best one after 3-5 days. For Regant: put out 3 short versions now (roof sheets for winter, profile pipe cut to size, delivery today), each with Uzbek and Russian text on screen. Keep the winner and pause paid ads in the last week of December when prices are highest."
         },
         {
-          "title": "Turn customer questions into Reels (Tashkent agency uzneo, guide updated 16 Oct)",
+          "title": "Label AI videos (Podrobno.uz headline, this week)",
           "link": "",
-          "note": "Their advice: every common customer question becomes one Reel with one clear goal, real work steps, wide and close shots, and readable titles. Do not stage a fake order as a real one. For Regant: one Reel per question. 'Do you cut to size?' (show the saw cutting profile pipe). 'Do you deliver to Yunusobod?' (show the truck loading). 'Which sheet for a roof: 0.4 or 0.5 mm?' (show both sheets side by side). End each with the address and phone."
+          "note": "Podrobno.uz ran the headline 'Instagram will stop recommending realistic AI content without labeling'. I could not read the full article, so details are unknown. For Regant: film the real shop, real metal and real trucks with your phone. If you ever use an AI picture or voice, turn on the AI label in the app so the Reel is still shown to people."
         }
       ]
     },
     "world": {
       "title": "Worldwide trending reels",
       "back": "regant",
-      "intro": "Brand formats working this week (Later 11 Dec, Lightreel 5 Dec):",
+      "intro": "Brand formats working this week (Lightreel 28 Nov - 5 Dec, SocialBee 3 Dec):",
       "items": [
         {
-          "title": "Niche gift guide 'for one exact person' (Later, 11 Dec)",
-          "link": "https://www.instagram.com/p/Df9ZJRLMWiv/",
-          "note": "Later's example. Not a general list, but gifts for one very specific type of person, like 'for the girl who is always cold'. For Regant: 'New Year gift guide for the man who is building a house': a good welding mask, a tape measure, a pallet of rebar, a new gate. Each item on screen with its real price. Last frame: 'Or just pay for his roof. Regant, temir bozor.'"
+          "title": "Your own 'Wrapped' year recap (Spotify launch, SocialBee 3 Dec)",
+          "link": "https://www.instagram.com/reel/DggC-KkBufJ/",
+          "note": "Spotify's own Wrapped Reel; SocialBee says brands now copy the Wrapped look for any kind of year recap. For Regant: 'Regant 2026 Wrapped'. One big number per screen: tonnes of rebar sold, meters of profile pipe cut, number of deliveries, most bought item, busiest month. Ask Dad for the real numbers and use only those. Last screen: 'Thank you, Tashkent. See you in 2027. Regant, temir bozor.'"
         },
         {
-          "title": "Comment keyword, get the price in Direct (Lightreel, week to 5 Dec)",
-          "link": "https://www.instagram.com/reel/DgYmN43q2CJ/",
-          "note": "Lightreel's 'comment funnel' example. The video ends with 'Comment WORD and I will send you the link'. For Regant: show a finished profile pipe fence, then text: 'Comment ZABOR and we send you the price for your length in Direct.' Reply to every comment the same day, with today's real price."
+          "title": "News first, product after (@tallowapp, Lightreel)",
+          "link": "https://www.instagram.com/reel/Dgc7rT1BwTa/",
+          "note": "Lightreel's example: a short news-style story that ends in the product. For Regant: 'Why did rebar prices change this month?' Explain the real reason in 3 short lines on screen (only if you know it is true), then: 'Our price today: in Direct. Regant, temir bozor.' People share price news."
         },
         {
-          "title": "Finished result first, process after (Lightreel, week to 5 Dec)",
-          "link": "https://www.instagram.com/reel/DfVc0FdpPhw/",
-          "note": "Lightreel says the payoff now goes first and the process second. For Regant: open on the finished, painted gate at the customer's house for 2 seconds. Then cut back: steel in the Regant yard, cutting, loading, delivery. Text at the start: 'This gate started at our bazaar.' Text at the end: 'Same metal, your size. Regant.'"
+          "title": "Funny skit, then a quick lesson (@creativethingstree, Lightreel)",
+          "link": "https://www.instagram.com/reel/DghYMmYy-FF/",
+          "note": "Lightreel's example: a family skit, then a short demo. For Regant: a customer and his brother argue in the shop: '40x40 pipe!' '60x60 pipe!' You step in. Then a calm part: 'For a gate up to 3 m, this pipe. For a fence, this one.' with the pipes on screen. End: 'Not sure? Ask us before you buy.'"
+        },
+        {
+          "title": "Plot-twist mini story (@aaryankelvin wedding sketch, Lightreel)",
+          "link": "https://www.instagram.com/reel/DgfKCMvzV8j/",
+          "note": "Lightreel says full mini stories with a hidden fact and a twist are getting the most reach. For Regant: a man nervously asks for 'the strongest metal you have, it is very serious'. Everyone thinks it is for a safe or a gate. Twist: it is a grill for his mother-in-law's plov. Text at the end: 'Any size, any reason. Regant cuts it.'"
         }
       ]
     },
     "office": {
       "title": "Office videos, text only",
       "back": "regant",
-      "intro": "Four text-only formats for the desk, no talking (SocialPilot, SocialBee 10 Dec):",
+      "intro": "Four text-only formats for the desk, no talking (SocialBee 10 Dec, SocialPilot, NewEngen 11 Dec):",
       "items": [
         {
-          "title": "'Give me a sign' (SocialPilot template, 89K Reels, at its peak)",
-          "link": "https://www.instagram.com/reels/audio/24985539141095254/",
-          "note": "The audio page. You ask for a sign, then the answer appears on screen. Shot: the desk and calculator, still camera. After 2 seconds the office phone rings and you pick it up. Text: 'Give me a sign if I should fix my roof before winter.' then 'Sheet metal price: today, in Direct.'"
+          "title": "'Window to my world' (SocialBee, 10 Dec, newest)",
+          "link": "https://www.instagram.com/reels/DgH4hZmhsPB/",
+          "note": "SocialBee's example: clips seen through a window-shaped frame, a peek into someone's day. Shot: the office window to the bazaar, then quick clips through it: a truck loading, the saw cutting pipe, a customer at the desk, the price list on screen, the sunset over the stalls. Text: 'Window to my world.' then 'Temir bozor, Tashkent.' then 'Regant. Come say hi.'"
         },
         {
-          "title": "'What I bring to the table' (SocialBee meme, 10 Dec)",
-          "link": "https://www.instagram.com/explore/search/keyword/?q=what%20i%20bring%20to%20the%20table",
-          "note": "SocialBee gives no link, so this is the Instagram search. A flat lay of objects that describe you. Shot: top-down on the office desk: tape measure, calculator, a short piece of rebar, the order book, a cup of tea, the phone. Text: 'What Regant brings to the table:' then labels: 'Exact meters', 'Honest price', 'Cut to size', 'Delivery today', 'Tea while you wait'."
+          "title": "'This right here? 10/10' (SocialPilot template: 66K Reels, rising)",
+          "link": "https://www.instagram.com/reels/audio/800286478582254/",
+          "note": "The audio page. Show one item, then rate it. Shot: still camera on the desk, your hand puts down a short piece of 0.5 mm roof sheet next to the calculator. Text: 'This right here?' then '0.5 mm roof sheet. Does not bend in the snow.' then '10/10.' Make a series: one product per day."
         },
         {
-          "title": "Calm process on 'Easy' (Commodores, SocialPilot: 142K Reels, at its peak)",
-          "link": "https://www.instagram.com/reels/audio/894283254089544/",
-          "note": "The audio page; SocialPilot says it fits calm process Reels. Check it works on the business account. Shot: hands only: writing an order, the calculator, a stamp on the invoice, the phone with 'Order sent'. Text: 'Order at 10:00.' then 'Cut at 11:00.' then 'At your gate by 15:00.' then 'Easy.'"
+          "title": "'Where did all your money go?' (NewEngen 11 Dec: audio passed 8K Reels)",
+          "link": "https://www.instagram.com/explore/search/keyword/?q=where%20did%20all%20your%20money%20go",
+          "note": "NewEngen gives no link, so this is the Instagram search. A bank card is tapped on product after product to a festive beep. Shot: on the office desk, the card taps the price list on screen, then a sample of profile pipe, then a gate photo, then the payment terminal. Text: 'Where did all your money go?' then 'Rebar.' 'Profile pipe.' 'A new gate.' then 'Worth it. Regant.'"
         },
         {
-          "title": "Cozy winter tip on 'Three Hand Jack' (SocialPilot: 188K Reels, rising)",
-          "link": "https://www.instagram.com/reels/audio/517103395702100/",
-          "note": "The audio page; SocialPilot says it fits cozy, practical clips. Shot: tea on the desk, the window with the bazaar outside, slow push in. Text: 'Winter tip from the temir bozor:' then 'Buy your roof sheets now. Fix the roof in spring.' then 'Sheets stay dry in our warehouse until you need them.' Only use the last line if it is true."
+          "title": "'A study I just made up' (NewEngen 11 Dec)",
+          "link": "https://www.instagram.com/explore/search/keyword/?q=a%20study%20i%20just%20made%20up",
+          "note": "NewEngen gives no link, so this is the Instagram search. A joke 'fact' that flatters your customers. Shot: the desk, calculator, tea, the phone ringing once. Text: 'A study I just made up:' then 'Men who buy their roof before winter sleep 2 hours better when it rains.' then 'Regant. Roof sheets, temir bozor.' It is clearly a joke, so it is fine for the ad rules."
         }
       ]
     },
@@ -155,53 +160,53 @@
       "intro": "",
       "items": [
         {
-          "title": "'The House' from Home Alone (SocialBee song of the week, 10 Dec)",
-          "link": "https://www.instagram.com/reels/DfhY4TjN12K/",
-          "note": "SocialBee's example Reel; no view count shown. A nostalgic Christmas sound for funny holiday videos. For Regant: 'Dad left me alone in the shop for one day.' Then quick shots: you guarding the rebar stack, answering three phones, the calculator smoking (joke text), a customer walks in and you salute. End: 'Shop is still standing. Regant, temir bozor.' Check in the app that the sound is open for the business account."
+          "title": "'Who You Share It With' by Layup (CreatorDB 9 Dec and SocialPilot: 1.1M Reels, at its peak)",
+          "link": "https://www.instagram.com/reel/DgTzV8GNblm/",
+          "note": "An example Reel CreatorDB lists for this sound; no view count shown. SocialPilot says it fits year-end thank-you posts. For Regant: a year-end thank-you Reel. Clips of real customers picking up metal, the team loading trucks, Dad at the desk. Text: 'This year was good because of who we shared it with.' then 'Thank you to every customer of Regant.' Check in the app that the sound is open for the business account."
         }
       ]
     },
     "easy": {
       "title": "Easy to make",
       "back": "perfecto",
-      "intro": "Quick to film alone, new picks for this morning:",
+      "intro": "Quick to film alone, new picks for this evening:",
       "items": [
         {
-          "title": "'What languages do you speak?' (Later, 11 Dec, newest)",
-          "link": "https://www.instagram.com/p/Dgk_15MtiWx/",
-          "note": "Later's example; no view count shown. Sound: 'Let Me Think About It (Club Mix)'. The question on screen, then funny answers, one quick clip each. Your version: 'What languages do you speak?' then 'Uzbek' (you at the shop), 'Russian' (you on the phone with a customer), 'Gym' (you grunting on the bench), 'Dad's silence' (your dad looking at you, you look down). Worth it: 5/5"
+          "title": "'My coffee sounded weird this morning' (Later 27 Nov, NewEngen 11 Dec)",
+          "link": "https://www.instagram.com/reel/DfNOAfKJRL7/",
+          "note": "Later's example; no view count shown. You stir your cup and a holiday song starts; take the spoon out and it stops. Your version: 'My tea sounded weird this morning.' You stir tea in a piala at the shop desk, and a loud song starts. Stop, it stops. Stir, it starts. Last clip: you shrug and drink it anyway. Worth it: 4/5"
         },
         {
-          "title": "'While they're out partying btw' (Virlo no. 3; this example has 50.8K views)",
-          "link": "https://www.instagram.com/reel/DfKbY5JCRzl/",
-          "note": "An example Reel Virlo lists; 15 creators used it this week. Text on screen over you working while others have fun. Your version: Friday night, you closing the shop gate, then you in the gym at 6 a.m. Text: 'While they're out partying btw.' Add a life lesson at the end: 'Nobody claps for this part.' Worth it: 5/5"
+          "title": "'This right here? 10/10' (SocialPilot template: 66K Reels, rising)",
+          "link": "https://www.instagram.com/reels/audio/800286478582254/",
+          "note": "The audio page. Show one thing, then rate it 10/10. Your version: a series. Day 1: 'This right here?' then a big plate of plov after leg day, '10/10'. Day 2: Dad saying 'well done' once a year, '10/10'. Day 3: the gym at 6 a.m. when it is empty, '10/10'. Worth it: 4/5"
         },
         {
-          "title": "'I feel like I haven't done much this year' recap (NapoleonCat: example passed 480K views in its first week)",
-          "link": "https://www.instagram.com/reel/DfnKK0av0w-/",
-          "note": "One ordinary clip per month from your camera roll, each with the month on screen, 12 to 20 seconds. Your version: Jan: first day in Dad's shop. Mar: first Reel. Jun: new gym record. Sep: a big delivery. Dec: you at the desk. Text at the start: 'I feel like I haven't done much this year.' Use only your real clips. Worth it: 4/5"
+          "title": "'I feel like I haven't done much this year' (still rising: NewEngen says the audio passed 154K Reels)",
+          "link": "https://www.instagram.com/reel/Dgc1HC5xZjV/",
+          "note": "A new example from Lightreel, @iampaulafontana; no view count shown. Kept from before because it is still growing into the year end. One clip per month with the month on screen. Your version: Jan: first day in Dad's shop. Mar: first Reel. Jun: new gym record. Sep: a big delivery. Dec: you at the desk. Use only your real clips. Worth it: 4/5"
         }
       ]
     },
     "hard": {
       "title": "Harder, huge potential",
       "back": "perfecto",
-      "intro": "Needs acting, a friend or old photos, but has the biggest numbers:",
+      "intro": "Needs a friend, props or many days, but has the biggest numbers:",
       "items": [
         {
-          "title": "'POV: you're the villain but...' (Virlo no. 4; this example has 3M views)",
-          "link": "https://www.instagram.com/reel/Dfvme1eOASy/",
-          "note": "Sound: 'Living in the Dark (Evil Larry Version)'. Virlo gives the title and views but not what is in it, so watch it first. Your version: dark lighting, slow walk to the desk, serious face. Text: 'POV: you're the villain but you only tell customers the metal price went up.' Needs good lighting, a friend filming and real acting. Worth it: 4/5"
+          "title": "'Elf on the Shelf' proof and ideas (Virlo no. 1, new; this example has 3.6M views)",
+          "link": "https://www.instagram.com/reel/DgYlb_Vt532/",
+          "note": "48 creators used it this week, the fastest new trend on Virlo. Each day a small toy 'spy' shows up in a new funny place. Your version: 'Dad's spy.' A small figure in the shop, each day somewhere new: on the rebar stack, on the calculator, in your gym bag, holding a tiny sign 'He came at 9:15'. Needs a new set-up every day and good small props. Uzbek viewers may not know the Elf, so explain it in the first line. Worth it: 3/5"
         },
         {
-          "title": "'Don't let a fanatic see this' (Virlo no. 2; this example has 3.1M views)",
-          "link": "https://www.instagram.com/reel/DfNcUDYCOQ6/",
-          "note": "Sound: 'PHANTOM LIQUID DESIRE'; 27 creators used it this week. Virlo does not say what is in it, so watch it first. Your version: 'Don't let a gym bro see this': you skip warm-up, eat plov right after leg day, and curl in the squat rack, while a friend in the back reacts in horror. Needs a second person and good timing. Worth it: 3/5"
+          "title": "Plot-twist comedy (@aaryankelvin wedding sketch, Lightreel no. 1 format)",
+          "link": "https://www.instagram.com/reel/DgfKCMvzV8j/",
+          "note": "Lightreel says this is the largest reach format right now; no view count shown. A short story where one fact is hidden until the end. Your version: a to'y sketch. You and a friend at a wedding, he looks nervous all night, everyone thinks he will propose. Twist: he is the one who owes the groom money. Needs a friend, a real location and good timing. Worth it: 5/5"
         },
         {
-          "title": "'The sun is the same' then and now (Later, 4 Dec)",
-          "link": "https://www.instagram.com/reel/DfvqXiWgPat/",
-          "note": "Later's example; no view count shown. Old photos next to new ones show how your early life led to what you do now. Your version: you as a kid in Dad's shop next to the same spot today; a skinny old gym photo next to today. Text: 'Same shop. Same street. Different me.' Needs old family photos and matching the angles exactly. Worth it: 4/5"
+          "title": "Daily challenge to a date ('50 Miles to Christmas', @lexingtonbrewer, Lightreel)",
+          "link": "https://www.instagram.com/reel/DgWPw16xA8q/",
+          "note": "Lightreel's example; no view count shown. A fixed goal with an end date, posted every day. Your version: '1,000 pull-ups before New Year.' A short daily clip in the gym, the counter on screen, and one life lesson per day in the text. Needs you to post every single day until 31 Dec. Worth it: 4/5"
         }
       ]
     }
