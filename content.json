@@ -1,6 +1,6 @@
 {
-  "updated": "23 Dec 2026, 09:00",
-  "best_today": "Film the 'God's Plan x Love Me' showcase cut today: the example has 895K views, you can build it from gate, roof and delivery clips you already have, and the last week before New Year is when people order.",
+  "updated": "23 Dec 2026, 19:00",
+  "best_today": "Film a 'bare to finished' cut today: empty yard, then posts, then the gate closing, because a home builder's drywall-to-finished version of this format got 480K views this week and you can build it from job clips you already have.",
   "menus": {
     "main": {
       "text": "What do you need?",
@@ -86,61 +86,66 @@
     "uz": {
       "title": "Uzbek trending ad reels",
       "back": "regant",
-      "intro": "No viral Uzbek ad Reel with a public Instagram link found this morning. Two local notes instead:",
+      "intro": "No viral Uzbek ad Reel with a public Instagram link found this evening. Two local notes instead:",
       "items": [
         {
-          "title": "Competition and consumer committee keeps blocking betting and gambling promotion (Sovet Reklama, 2 Dec: 80 of 137 sites found this year blocked; the Law on Advertising bans such ads)",
+          "title": "New Year scam in Tashkent: fake Instagram shops take 100% prepayment for 'trees with delivery', then delete the chat (AVO bank blog)",
           "link": "",
-          "note": "For Regant: if you run a New Year 'aksiya', keep it a plain discount, not a lottery or 'spin and win' game. Example: 'Until 31 December: free cutting to size on every sheet order.' If you ever do a prize draw, publish simple written rules first, like big shops do with a public offer page. True prices, true dates, nothing that looks like betting."
+          "note": "For Regant: people are scared of prepaying online right now, so make trust the ad. Shot: walk from the office to the real stock, rebar and profile pipe stacked. Text: 'We are not a page. We are a shop.' then 'Temir bozor, come and see the metal.' then 'Pay when it arrives.' Only promise payment on delivery if Dad agrees."
         },
         {
-          "title": "'Me And The Devil Instrumental' by Ergashov is no. 11 on Reels this week (Virlo, 22 Dec: 54 new Reels in 7 days); the artist name looks Uzbek, check in the app",
-          "link": "https://www.instagram.com/explore/search/keyword/?q=Me%20And%20The%20Devil%20Instrumental%20Ergashov",
-          "note": "For Regant: a dark, heavy instrumental fits metal. Use it for a slow night shot: sparks from the grinder cutting profile pipe, then the finished black gate under one lamp. Text: 'Made at the temir bozor.' then 'Regant.' Check that the sound is allowed on the business account before posting."
+          "title": "Yandex Go's anime-style Tashkent ad with a flying Damas got over 2M views on Reels (Postium; older case from 2024, no Instagram link given)",
+          "link": "",
+          "note": "For Regant: proof that a very local joke travels in Uzbekistan. Idea: a Damas or Labo loaded with profile pipe 'flies' over the bazaar traffic (simple edit, no AI needed). Text: 'Delivery from the temir bozor, faster than traffic.' Last text: 'Regant. Cut to size, delivered.'"
         }
       ]
     },
     "world": {
       "title": "Worldwide trending reels",
       "back": "regant",
-      "intro": "Three brand-friendly formats, newest first. Numbers only where the source showed them:",
+      "intro": "Three brand-friendly formats from this week:",
       "items": [
         {
-          "title": "Showcase cut to 'God's Plan x Love Me' (Chatfuel, spotted 14 Dec: 895K views; original audio by arti.djs, a mashup of licensed songs)",
-          "link": "https://www.instagram.com/reel/DgThJX9Bymh/",
-          "note": "Finished work cut to the beat with almost no text. For Regant: 10 to 15 one-second clips of real finished jobs: a gate opening, a new roof, rebar stacked on a truck, a sheet cut clean, a fence at sunset. Only one text at the end: 'Regant, temir bozor.' If the mashup is blocked on the business account, use the same cut with any allowed beat."
+          "title": "Bare to finished cut by a home builder (Chatfuel, 15-21 Dec: 480K views, same 'God's Plan x Love Me' showcase style)",
+          "link": "https://www.instagram.com/reel/DgdkjwEuhnl/",
+          "note": "For Regant: one job from start to end, cut to the beat. Empty yard, holes for posts, profile pipe frame welded, sheet metal on, the gate closes. One text at the end: 'From the temir bozor to your yard. Regant.' Ask customers if you can film before and after."
         },
         {
-          "title": "Gift guide for one type of person (Later, added 11 Dec: original audio, no view count shown)",
-          "link": "https://www.instagram.com/p/Df9ZJRLMWiv/",
-          "note": "A short list of gifts for one very specific person. For Regant: 'Gift guide for a man who is building a house.' Items on screen one by one: 'A gate that closes quietly.' 'Profile pipe 40x40, already cut to size.' 'Roof sheets before the snow.' 'Delivery he does not have to organise.' Last text: 'He will thank you more than for socks. Regant.'"
+          "title": "'Had a bad day, maybe I should go for a walk' (Later, newest entries: audio 'Love Me Not' by Ravyn Lenae)",
+          "link": "https://www.instagram.com/p/DcJXUoYRCQ8/",
+          "note": "A sad clip turns into a transition that lands on a favourite place or product. For Regant: a customer stands in the rain next to an old rusty gate. Text: 'Had a bad day. Maybe I should go for a walk.' Transition: he is walking in the temir bozor, then standing at Regant picking a new gate. Last text: 'Good walk. Regant.'"
         },
         {
-          "title": "'Last order date' ads: print the cut-off for delivery before the holiday (GoMarble Christmas 2026 ad library, from 1,190 December Meta ads; no Instagram link given)",
+          "title": "'Please stop asking Santa' job flex (NewEngen, 18 Dec: audio 'Underneath the Tree' by Kelly Clarkson; no example link given)",
           "link": "",
-          "note": "For Regant: a clear deadline ad. Shot of a loaded truck leaving the bazaar. Text: 'Last day to order with delivery before New Year: ...' Put the real date Dad agrees to, then 'After that we rest too.' Last text: 'Regant. Write in Telegram.' A real deadline makes people order now instead of in January."
+          "note": "A short clip of you at work with a playful line on top. For Regant: a worker carrying a roof sheet. Text: 'Please stop asking Santa for a new roof.' then 'He does not deliver sheet metal. We do.' Last text: 'Regant, temir bozor.' Check the sound is allowed on a business account."
         }
       ]
     },
     "office": {
       "title": "Office videos, text only",
       "back": "regant",
-      "intro": "Three desk ideas, no talking:",
+      "intro": "Four desk ideas, no talking:",
       "items": [
         {
-          "title": "'A girl's version of GTA6' text overlay plus quick clips (Later, added 4 Dec: original audio)",
-          "link": "https://www.instagram.com/p/DgO5xOpJY-6/",
-          "note": "Shot: a game-style title on screen, then quick office clips: calculator, phone ringing, price list on the computer, the window to the bazaar. Text: 'Temir bozor version of GTA 6:' then 'Mission 1: answer 40 calls before 10 am.' 'Mission 2: find profile pipe 40x40 for a customer who said 50x50.' 'Mission 3: bargain with a man who says his cousin sells cheaper.' Last text: 'Mission passed. Regant.'"
+          "title": "'Not right now honey': cropped photo, then zoom out to the full picture (Later, newest entries: original audio)",
+          "link": "https://www.instagram.com/reel/DhQfKqGB8F2/",
+          "note": "Shot: start very close on the phone ringing on the desk, then zoom out slowly: calculator, price list on screen, five more phones, the bazaar through the window. Text first: 'When my wife calls at 11 am:' then on the zoom out: 'Not right now honey. 40 customers want profile pipe.' Last text: 'Regant.'"
         },
         {
-          "title": "Vision board vs reality (NewEngen, 18 Dec: usually original audio; no example link given)",
+          "title": "'A study I just made up' fake stat that flatters customers (NewEngen, 18 Dec: no example link given)",
           "link": "",
-          "note": "Shot: split screen. Left: a clean printed plan on the desk. Right: the same desk, messy, calculator, receipts, three phones. Text left: 'Plan for 2026: calm office, short work days.' Text right: 'Reality: 200 gates, 1 phone that never stops.' Last text: '2027 plan: same, but more gates. Regant.'"
+          "note": "Shot: hands on the desk typing on the calculator, price list open on the screen. Text: 'A study I just made up:' then '97% of men who buy metal at Regant finish their house on time.' then 'The other 3% bought somewhere else.' Last text: 'Regant, temir bozor.'"
         },
         {
-          "title": "'Things I'm leaving behind in 2026' list (NewEngen, 18 Dec; Chatfuel, 18 Dec: no Instagram example link given)",
+          "title": "'Where did all your money go' tap the card on everything (NewEngen, 18 Dec: original audio, over 8K Reels; no example link given)",
           "link": "",
-          "note": "Shot: a hand writes on a sheet on the desk, then crosses each line out, window to the bazaar behind. Text: 'Things Regant leaves in 2026:' then 'Customers waiting for delivery.' 'Wrong sizes.' 'Rusty stock.' Last text: 'Things we keep: fair prices. Regant.' Only write things that are true for the shop."
+          "note": "Shot: a bank card taps the desk again and again, each tap cuts to a new item placed on the desk: a rebar piece, a profile pipe cut, a roof sheet sample, a gate hinge. Text: 'Where did all your money go?' then 'Building a house in 2026.' Last text: 'At least the gate is good. Regant.'"
+        },
+        {
+          "title": "'2027 predictions, by the expert' (Chatfuel, 15-21 Dec: 59.1K views on the example; TikTok only, no Instagram link)",
+          "link": "",
+          "note": "Shot: the desk with the window to the bazaar behind, a price list printed on the desk. Text: 'Prediction for 2027 from the temir bozor:' then 'Everyone will build in spring.' then 'Everyone will call in April at the same time.' Last text: 'Order in winter, skip the queue. Regant.'"
         }
       ]
     },
@@ -150,9 +155,9 @@
       "intro": "",
       "items": [
         {
-          "title": "'Avengers: Doomsday Theme' by Vagda Music (Virlo, 22 Dec: no. 1 on Reels, 122 new Reels in 7 days out of 173 in 30; top example has 4.4M views)",
-          "link": "https://www.instagram.com/reel/DhFOU7USvOE/",
-          "note": "An epic, movie-trailer sound that is the most used on Reels this week. For Regant: a short 'trailer' for a gate. Black screen text: 'This winter...' then slow shots: sparks, welding mask, the gate lifted onto the truck, the gate closing at the customer's house. Last text: 'Regant. Coming to your yard.' Check in the app that the sound works on the business account."
+          "title": "'December Lights' by Peaceful Reveries (Virlo, 22 Dec: no. 4 on Reels, 93 new Reels in 7 days out of 112 in 30; example has 1.6M views)",
+          "link": "https://www.instagram.com/reel/DhEopsihH9W/",
+          "note": "A calm winter sound that is new this month, so it is still rising. For Regant: a quiet evening video. Lights coming on at the bazaar, snow or rain on the metal stock, the last truck leaving, the office lamp turned off. Text: 'Last orders of 2026 are leaving.' then 'Thank you for building with us this year. Regant.' Check in the app that the sound works on the business account."
         }
       ]
     },
@@ -162,41 +167,41 @@
       "intro": "Three you can film alone this week:",
       "items": [
         {
-          "title": "'I haven't done much this year' (NapoleonCat, December trend: the example passed 480K views in its first week)",
-          "link": "https://www.instagram.com/reel/DfnKK0av0w-/",
-          "note": "Text says you did nothing this year, then fast clips prove the opposite. Your version: 'I didn't do much in 2026.' then one-second clips: the gym, a heavy lift, the shop, loading rebar, filming a Reel, a new skill. Last text: 'Just a normal year.' Only old clips from your phone, no new filming needed. Worth it: 5/5"
+          "title": "'What's it like being married to a...?' (Later, newest entries: audio 'Don't Know What to Call It' by Kevin Gates; no view count shown)",
+          "link": "https://www.instagram.com/p/Dgz_drVsBT7/",
+          "note": "A question and answer that works as a flex for any job. Your version: Text: 'What's it like being married to a guy who works at the temir bozor and goes to the gym?' then quick clips: you counting rebar, eating chicken from a box, falling asleep after leg day. Last text: 'She knows the price of profile pipe now.' Worth it: 5/5"
         },
         {
-          "title": "Year in a photo grid, scrapbook style (Chatfuel and Later, 18 Dec: 144K views; audio 'Superfriend' by SOFY)",
-          "link": "https://www.instagram.com/reel/DguqfRKCDtD/",
-          "note": "A photo for each month drops into a scrapbook page. Your version: 12 photos, one per month: gym, shop, friends, food, a funny moment with Dad. Use a template in Edits or CapCut. Text: 'My 2026 in 12 photos.' Worth it: 4/5"
+          "title": "'Avengers: Doomsday Theme' trailer edit (Virlo, 22 Dec: no. 1 on Reels; example has 4.4M views)",
+          "link": "https://www.instagram.com/reel/DhFOU7USvOE/",
+          "note": "The most used sound this week, an epic movie trailer. Your version: a trailer for your 2027 comeback. Black screen text: 'In a world of skipped leg days...' then slow shots: gym door, chalk on hands, a heavy lift, carrying a steel sheet at the shop. Last text: 'Perfecto. Coming January 2027.' Worth it: 4/5"
         },
         {
-          "title": "'All I want for Christmas is...' twist (Later, added 18 Dec: original audio, no view count shown)",
-          "link": "https://www.instagram.com/p/DhEIQW3xmWJ/",
-          "note": "You start like the holiday song, then it turns into 'money, money, money'. Your version: phone on a stand at the gym, you sing the start with a serious face, then switch on the twist. Text: 'Me when someone asks what I want for New Year.' Add a second line for comedy: 'And protein.' Worth it: 4/5"
+          "title": "'What languages do you speak' (Later, added 11 Dec: audio 'Let Me Think About It' by Fedde Le Grand and Ida Corr)",
+          "link": "https://www.instagram.com/p/Dgk_15MtiWx/",
+          "note": "Funny answers, one clip each. Your version: 'What languages do you speak?' then 'Uzbek.' 'Russian.' 'English.' then 'Temir bozor bargaining.' (you shaking hands with a customer) and 'Gym grunting.' (a heavy lift). Easy, one day, phone on a stand. Worth it: 4/5"
         }
       ]
     },
     "hard": {
       "title": "Harder, huge potential",
       "back": "perfecto",
-      "intro": "These need friends, props or many days of filming:",
+      "intro": "These need friends, props or careful editing:",
       "items": [
         {
-          "title": "'Copy the Elf' pose game, by the clinic @medlandorthodontics (Chatfuel: 5M views; NewEngen 18 Dec lists the 'Copy the Monkey' version, to 'Mambo No. 5')",
-          "link": "https://www.instagram.com/reel/DgtNMX4gYhk/",
-          "note": "A toy is thrown and everybody copies the pose it lands in. Your version with 3 or 4 gym friends: throw a small toy, everyone copies it, the last round it lands in a deep squat and only you can hold it. Text: 'Copy the toy: gym edition.' Needs a team and good timing. A business ran this and got 5M, so it could work for Regant workers too. Worth it: 5/5"
+          "title": "'Margaret (feat. Bleachers)' by Lana Del Rey (Virlo, 22 Dec: no. 2 on Reels, 121 new Reels in 7 days; top example has 148.8M views)",
+          "link": "https://www.instagram.com/reel/DYc2HXXRYRm/",
+          "note": "The fastest rising soft sound, used for emotional stories. Watch the example first and copy its structure. Your version: a short story about working with Dad: old photo of you as a kid in the shop, then you today loading metal next to him, then both of you closing the shop at night. Text: 'He taught me metal.' then 'Now I teach him Instagram.' Needs Dad on camera and good old photos. Worth it: 5/5"
         },
         {
-          "title": "'Last Christmas' by Wham! (Virlo, 22 Dec: no. 3 on Reels; recent example has 6M views)",
-          "link": "https://www.instagram.com/reel/DhDuDVAznRT/",
-          "note": "Watch the example first and copy its structure. Your version: a short story with a friend: last New Year you promised to go to the gym every day (old photo, sofa), this year the friend comes to pick you up and you are already in the gym at 6 am. Text: 'Last New Year: promises.' then 'This New Year: proof.' Needs a second person, two locations and good cuts. Worth it: 4/5"
+          "title": "Photo inside a photo recap (NewEngen, 18 Dec: audio 'vintage vuitton' by earfzilla, over 28K Reels; no example link given)",
+          "link": "https://www.instagram.com/explore/search/keyword/?q=vintage%20vuitton%20earfzilla",
+          "note": "Each photo sits inside the next one and the video zooms through them in a loop. Your version: your gym progress, 2023 photo inside 2024 inside 2025 inside 2026, ending on today in the mirror. Text: 'Same guy. Four years.' Needs careful editing in CapCut and photos from the same angle. Worth it: 4/5"
         },
         {
-          "title": "'If you don't fail, you're not even trying' (Chatfuel and Later, 18 Dec: 315K views; original audio by carrchamp)",
-          "link": "https://www.instagram.com/reel/DgqXwCZBne-/",
-          "note": "Words on screen over clips of failed tries, ending on the success. Your version: failed lifts at the gym, a weld that went wrong in the shop, a bad first Reel, then the clean lift and the finished gate. Text: 'If you don't fail' then 'you're not even trying.' Hard because you need real failure clips over many days, but the message fits your page. Worth it: 4/5"
+          "title": "New Year's Eve transition (Chatfuel, 15-21 Dec: 206.5K views; TikTok only, no Instagram link)",
+          "link": "",
+          "note": "Same frame and same gesture filmed twice: ordinary day, then New Year's Eve. Your version with a friend: you in shop clothes with dust on your hands snap your fingers, cut to the same spot on the 31st in a suit with the family table behind you. Text: 'Temir bozor me' then 'December 31 me.' Needs exact framing and filming on the 31st. Worth it: 4/5"
         }
       ]
     }
