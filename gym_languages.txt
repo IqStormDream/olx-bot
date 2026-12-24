@@ -1330,3 +1330,40 @@ Sep > ## Сен > ## Sen >
 Oct > ## Окт > ## Okt >
 Nov > ## Ноя > ## Noy >
 Dec > ## Дек > ## Dek >
+Sunday ## Воскресенье ## Yakshanba
+Monday ## Понедельник ## Dushanba
+Tuesday ## Вторник ## Seshanba
+Wednesday ## Среда ## Chorshanba
+Thursday ## Четверг ## Payshanba
+Friday ## Пятница ## Juma
+Saturday ## Суббота ## Shanba
+{n} workout(s) more than last month ## На {n} больше, чем в том месяце ## O‘tgan oydan {n} ta ko‘p mashg‘ulot
+{n} new record(s) this month ## Новых рекордов за месяц: {n} ## Shu oyda yangi rekord: {n}
+Every workout counts ## Каждая тренировка важна ## Har bir mashg‘ulot muhim
+Best month: {x} ## Лучший месяц: {x} ## Eng yaxshi oy: {x}
+New records ## Новые рекорды ## Yangi rekordlar
+Challenges done ## Испытания ## Sinovlar
+Trained most ## Чаще всего ## Eng ko‘p
+Favourite day ## Любимый день ## Sevimli kun
+Workouts in total ## Всего тренировок ## Jami mashg‘ulot
+The start ## Начало ## Boshlanish
+Your year ## Твой год ## Yilingiz
+Your month ## Твой месяц ## Oyingiz
+The small crystal is you at the start, the big one is you now. It fits an Instagram Story. ## Маленький кристалл: ты в начале, большой: ты сейчас. Размер подходит для Instagram Story. ## Kichik kristall: boshidagi siz, kattasi: hozirgi siz. O‘lchami Instagram Story uchun mos.
+Nothing to show for that time yet. Your next workout starts it. ## За это время пока нечего показать. Всё начнётся со следующей тренировки. ## Bu vaqt uchun hali ko‘rsatadigan narsa yo‘q. Keyingi mashg‘ulotdan boshlanadi.
+No more recaps ## Больше не присылать итоги ## Yakunlar kerak emas
+No more facts ## Больше не присылать факты ## Faktlar kerak emas
+Friday fact ## Факт пятницы ## Juma fakti
+Friday facts left: {n}. ## Осталось фактов: {n}. ## Qolgan faktlar: {n}.
+They stop after that, because none is repeated. ## Потом они закончатся, потому что не повторяются. ## Keyin tugaydi, chunki takrorlanmaydi.
+They are on again. ## Снова включено. ## Yana yoqildi.
+Okay, no more Friday facts. ## Хорошо, фактов больше не будет. ## Yaxshi, endi fakt kelmaydi.
+Okay, no more recaps by themselves. You can still open them in Month and Whole year. ## Хорошо, итоги сами приходить не будут. Их можно открыть в разделах «Месяц» и «Весь год». ## Yaxshi, yakunlar o‘zi kelmaydi. Ularni «Oy» va «Butun yil»da ochish mumkin.
+Month recap ## Итоги месяца ## Oy yakuni
+Year recap ## Итоги года ## Yil yakuni
+Recaps: {x} ## Итоги: {x} ## Yakunlar: {x}
+Friday fact: {x} ## Факт пятницы: {x} ## Juma fakti: {x}
+Month and year recap ## Итоги месяца и года ## Oy va yil yakuni
+A Story picture on the last day of the month ## Картинка для Story в последний день месяца ## Oyning oxirgi kuni Story uchun rasm
+One useful fact about training, never repeated ## Один полезный факт о тренировках, без повторов ## Mashq haqida bitta foydali fakt, takrorsiz
+Best: {x} ## Лучшее: {x} ## Eng yaxshi: {x}
