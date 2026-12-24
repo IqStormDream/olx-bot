@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Gym admin</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#0B2A22;--mut:#4C6A60;--bg:#EDF3EE;--card:#fff;--line:#CFDDD4;--green:#177A5C;--deep:#071311;--gold:#F2C14E;--red:#B5371B;--soft:#DCE7E0;--bot:max(var(--tg-safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px))}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg)}body{color:var(--ink);font:400 17px/1.4 'Saira Semi Condensed',system-ui,sans-serif;padding-bottom:calc(84px + var(--bot));min-height:100vh}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none;border-radius:0}button{cursor:pointer;text-align:inherit}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--green);outline-offset:2px}
+h1,h2,h3,.c{font-family:'Saira Condensed',system-ui,sans-serif}h1{font-weight:800;font-size:38px;line-height:1}h2{font-weight:700;font-size:24px;line-height:1.1;margin:26px 0 10px}
+.wrap{max-width:560px;margin:0 auto;padding:0 16px}.mut{color:var(--mut)}.small{font-size:15px}
+.hero{background:var(--deep);color:#EEF7F0;padding:calc(20px + var(--tg-content-safe-area-inset-top,0px)) 0 16px}.hero .mut{color:#9CBBAE}
+.wall{display:flex;gap:4px;overflow-x:auto;margin:14px -16px 0;padding:0 12px;scrollbar-width:none}.wall::-webkit-scrollbar{display:none}
+.wall button{flex:0 0 82px;text-align:center;font-size:14px;color:#C2DDD0;position:relative;padding-bottom:4px}.wall img{width:78px;height:78px;display:block;margin:0 auto}.wall .off img{filter:grayscale(1) brightness(.6)}
+.dot{position:absolute;right:12px;top:6px;width:11px;height:11px;border-radius:50%;background:#FF5A36}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-bottom:1px solid var(--line)}.nums button{padding:14px 4px 12px 12px;min-width:0}.nums button+button{border-left:1px solid var(--line)}.nums b{display:block;font:800 36px/1 'Saira Condensed',system-ui,sans-serif}.nums span{font-size:15px;color:var(--mut);white-space:nowrap}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}.row>div{flex:1;min-width:0}.row b{display:block;font:700 21px/1.15 'Saira Condensed',system-ui,sans-serif}.row span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}.row img{width:54px;height:54px;flex:none}
+.btn{background:var(--green);color:#fff;font-weight:600;border-radius:12px;min-height:44px;padding:9px 16px;text-align:center;white-space:nowrap}.btn.alt{background:var(--soft);color:var(--ink)}.btn.bad{background:#F6D3C8;color:#7A1F0B}.btn.big{display:block;width:100%;min-height:54px;font-size:19px;white-space:normal;margin-top:14px}.btn:disabled{background:var(--soft);color:#5F7A70}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:var(--card);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:8px 13px;font-weight:500}.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.chip i{display:inline-block;width:14px;height:14px;transform:rotate(45deg);margin:0 9px 0 3px;vertical-align:-1px}
+.in{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;min-height:48px;font-size:17px}textarea.in{min-height:88px;resize:vertical;display:block}
+.bars{display:grid;grid-template-columns:repeat(14,1fr);gap:5px;align-items:end;height:110px}.bars div{text-align:center;font-size:12px;color:var(--mut)}.bars u{display:block;border-radius:5px;background:#A9CDBC;margin-bottom:4px}.bars .w u{background:var(--green)}.bars .t u{background:#E0A526}.bars b{font:700 16px/1.1 'Saira Condensed',sans-serif;color:var(--ink);display:block}
+.sw{position:relative;flex:none;width:52px;height:32px;border-radius:16px;background:#B4C6BC;transition:background .15s}.sw:after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}.sw.on{background:var(--green)}.sw.on:after{transform:translateX(20px)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.cal em{font-style:normal;font-size:13px;color:var(--mut)}.cal button,.cal u{display:block;text-decoration:none;font:600 17px/40px 'Saira Condensed',sans-serif;height:40px;border-radius:8px;background:var(--soft);color:#5F7A70;text-align:center;width:100%}.cal .y{background:var(--green);color:#fff}.cal .r{background:#154F6B;color:#fff}.cal .f{background:none;color:#93ABA0}.cal .td{box-shadow:inset 0 0 0 2.5px var(--ink)}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--bot);z-index:5}.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}.tabs button{padding:9px 0 8px;text-align:center;font-size:14px;font-weight:500;color:var(--mut)}.tabs svg{display:block;margin:0 auto 1px;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.tabs .on{color:var(--green);font-weight:600}
+.shade{position:fixed;inset:0;background:#071311b0;z-index:9;display:flex;align-items:flex-end}.sheet{background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:20px 20px 0 0;padding:24px 18px calc(18px + var(--bot))}.sheet h2{margin:0 0 8px;font-size:28px}.sheet p{white-space:pre-line;overflow-wrap:anywhere}
+.toast{position:fixed;left:16px;right:16px;bottom:calc(92px + var(--bot));background:var(--ink);color:#fff;border-radius:12px;padding:13px 16px;z-index:12;max-width:528px;margin:0 auto;font-weight:500}.toast.err{background:#7A1F0B}
+.gold{background:var(--gold);border-radius:18px;text-align:center;padding:22px 16px;margin-top:14px}.gold b{display:block;font:800 74px/.95 'Saira Condensed',sans-serif}.gold strong{font:700 26px/1 'Saira Condensed',sans-serif;display:block}
+.price{width:108px;text-align:right;font-weight:600}.head{display:flex;align-items:center;gap:8px;position:relative}.head img{width:128px;height:128px;margin:-8px -8px -8px auto;flex:none}
+.back{color:#C2DDD0;font-weight:500;padding:6px 12px 10px 0}.save{position:sticky;bottom:calc(78px + var(--bot));background:linear-gradient(#EDF3EE00,var(--bg) 30%);padding:16px 0 8px}.save .btn{margin:0}
+.mid{padding:80px 24px;text-align:center}@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><div id="app"><div class="mid mut">Loading</div></div>
+<script>/*CRYSTALS*/</script>
+<script>
+const tg = window.Telegram && Telegram.WebApp, $ = (q) => document.querySelector(q), esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ","), pl = (n, w) => `${num(n)} ${w}${n === 1 ? "" : "s"}`, ppl = (n) => (n === 1 ? "1 person" : `${n} people`);
+const MON = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" "), nice = (d) => `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`;
+const add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), ago = (d) => { if (!d) return "never"; const n = Math.round((Date.parse(D.today) - Date.parse(d)) / 864e5); return n < 1 ? "today" : n === 1 ? "yesterday" : `${n} days ago`; };
+const HUE = { ruby: "#D92B50", sapphire: "#2B5BE0", amethyst: "#8E3FE0", topaz: "#E8B21E", lime: "#8CC922", rose: "#F08BB0", ice: "#8FD9F0", sunset: "linear-gradient(90deg,#F5922E,#C22BC0)", aurora: "linear-gradient(90deg,#2BD48F,#6A3BE0)", night: "#23262E", diamond: "linear-gradient(90deg,#fff,#AFC4D6)" };
+const GROUP = { all: ["Everyone", () => true], active: ["Active", (p) => p.active], grind: ["Grinding", (p) => p.grind], stopped: ["Stopped", (p) => p.stopped], fast: ["Too fast", (p) => p.fast.length] };
+let D = null, tab = "today", person = 0, busy = false, find = "", filter = "all", days = 7;
+let G = { k: "coins", v: "500", note: "" }, S = { what: "challenge", to: "all", ex: "", text: "" }, prices = {}, notes = {};
+const P = (id) => D.people.find((p) => p.id === id), inGroup = (g) => D.people.filter(GROUP[g][1]);
+
+// ----- talking to the bot -----
+async function call(b, quiet) {
+  if (busy) return false;
+  busy = true; document.body.style.cursor = "progress";
+  document.querySelectorAll(".btn").forEach((x) => (x.disabled = true));
+  let r;
+  try { r = await (await fetch("app/api", { method: "POST", headers: { "content-type": "application/json", "x-init": (tg && tg.initData) || "" }, body: JSON.stringify(b) })).json(); }
+  catch { r = { error: "No connection. Nothing was changed, or it may still arrive. Check before you try again." }; }
+  busy = false; document.body.style.cursor = "";
+  if (r.data) D = r.data;
+  if (r.error && !D) { $("#app").innerHTML = `<div class="mid"><h1>Can't open this</h1><p class="mut" style="margin-top:12px">${esc(r.error)}<br>Open it from the Admin button in the bot.</p></div>`; return false; }
+  draw(true);
+  if (r.error || r.say) toast(r.error || r.say, !!r.error);
+  if (tg && tg.HapticFeedback && !quiet) tg.HapticFeedback.notificationOccurred(r.error ? "error" : "success");
+  return !r.error;
+}
+let tt;
+function toast(text, bad) { document.querySelectorAll(".toast").forEach((x) => x.remove()); const e = document.createElement("div"); e.className = "toast" + (bad ? " err" : ""); e.setAttribute("role", "status"); e.textContent = text; document.body.append(e); clearTimeout(tt); tt = setTimeout(() => e.remove(), bad ? 6000 : 3200); }
+function ask(title, text, yes, go, bad) {
+  document.querySelectorAll(".toast").forEach((x) => x.remove());
+  const e = document.createElement("div"); e.className = "shade";
+  e.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><h2>${esc(title)}</h2><p class="mut">${esc(text)}</p><button class="btn big ${bad ? "bad" : ""}" data-y>${esc(yes)}</button><button class="btn big alt" data-n style="margin-top:8px">Cancel</button></div>`;
+  e.onclick = (x) => { if (x.target === e || x.target.closest("[data-n]")) e.remove(); else if (x.target.closest("[data-y]")) { e.remove(); go(); } };
+  document.body.append(e); e.querySelector("[data-y]").focus();
+}
+
+// ----- crystals, drawn on the phone and kept -----
+const pics = {}, queue = [];
+const gem = (p, big) => { const L = p.stopped ? { ...p.look, col: "night", gold: 0 } : p.look, key = JSON.stringify(L) + (big ? "b" : ""); if (!pics[key] && !queue.some((q) => q.key === key)) queue.push({ key, L, n: big ? 300 : 170 }); return `<img alt="" data-g='${esc(key)}' src="${pics[key] || "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}">`; };
+function work() {
+  const q = queue.shift(); if (!q) return;
+  const c = document.createElement("canvas"); c.id = "work"; c.width = c.height = q.n; c.style.display = "none"; document.body.append(c);
+  try { gems([{ id: "work", ...q.L }], q.n > 200 ? 420 : 150); pics[q.key] = c.toDataURL(); } catch (e) { pics[q.key] = ""; }
+  c.remove(); document.querySelectorAll("[data-g]").forEach((i) => { if (i.dataset.g === q.key && pics[q.key]) i.src = pics[q.key]; });
+  if (queue.length) setTimeout(work, 30);
+}
+
+// ----- screens -----
+const sub = (p) => (p.paused ? "Paused" : p.isNew ? "Hasn't seen the new version" : `Level ${p.level}, ${p.active ? `${pl(p.n7, "day")} in the last 7` : p.last ? `last trained ${ago(p.last)}` : "no training yet"}`);
+const line = (p) => `<button class="row" data-p="${p.id}">${gem(p)}<div><b>${esc(p.name)}${p.me ? " (you)" : ""}</b><span>${esc(sub(p))}</span></div>${p.fast.length ? `<span style="color:var(--red);font-weight:600">${p.fast.length} too fast</span>` : ""}</button>`;
+
+function today() {
+  const did = D.people.filter((p) => p.last === D.today).length, need = [], top = Math.max(1, ...D.chart.map((x) => x.n)), diff = D.wk - D.pw, n = (g) => inGroup(g).length;
+  for (const p of D.people) {
+    if (p.wait) need.push([p.name, `${p.wait} done too fast, says they did it first`, `<button class="btn" data-a='{"a":"trust","id":${p.id}}'>Trust</button>`, p.id]);
+    for (const l of p.odd) need.push([p.name, `${l.name} ${l.kg} kg x ${l.reps}, ${nice(l.date)}. Typing mistake?`, `<button class="btn alt" data-lift="${p.id},${l.i}">Remove</button>`, p.id]);
+    if (!p.wait && p.fast.length > 1 && !p.counting) need.push([p.name, `Too fast ${p.fast.length} times in 30 days`, `<button class="btn alt" data-a='{"a":"count","id":${p.id},"on":true}'>Turn on counting</button>`, p.id]);
+  }
+  const st = inGroup("stopped").filter((p) => !p.me), fresh = D.people.filter((p) => p.isNew);
+  if (st.length) need.unshift([`${ppl(st.length)} stopped`, `${st.map((p) => p.name).slice(0, 4).join(", ")}. No training for 7 days`, `<button class="btn" data-back>Bring back</button>`]);
+  if (fresh.length) need.unshift([`${ppl(fresh.length)} not told yet`, "They haven't seen levels and crystals", `<button class="btn" data-ann>Tell them</button>`]);
+  return `<div class="hero"><div class="wrap"><h1>${did ? `${did} trained today` : "Nobody trained yet"}</h1><div class="mut" style="margin-top:6px">${nice(D.today)}. Tap a crystal to open that person</div>
+<div class="wall">${[...D.people].sort((a, b) => b.n7 - a.n7 || b.level - a.level).slice(0, 40).map((p) => `<button data-p="${p.id}">${gem(p)}${esc(p.name).slice(0, 14)}${p.fast.length ? '<i class="dot"></i>' : ""}</button>`).join("")}</div></div></div>
+<div class="nums">${[["all", "Total", ""], ["active", "Active", "var(--green)"], ["grind", "Grinding", "#96680A"], ["fast", "Too fast", "var(--red)"]].map(([g, t, c]) => `<button data-f="${g}"><b style="color:${c}">${n(g)}</b><span>${t}</span></button>`).join("")}</div>
+<div class="wrap"><h2>Needs you</h2>${need.length ? need.map((x) => `<div class="row"><div${x[3] ? ` data-p="${x[3]}"` : ""}><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>${x[2]}</div>`).join("") : `<p class="mut">Nothing right now.</p>`}
+<h2>${pl(D.wk, "workout")} this week${diff ? `, ${Math.abs(diff)} ${diff > 0 ? "more" : "fewer"} than last` : ""}</h2><div class="bars">${D.chart.map((x) => `<div class="${x.d === D.today ? "t" : x.d >= D.week ? "w" : ""}"><b>${x.n || ""}</b><u style="height:${Math.max(3, Math.round((x.n / top) * 62))}px"></u>${"SMTWTFS"[new Date(x.d + "T00:00Z").getUTCDay()]}</div>`).join("")}</div>
+<h2>Settings</h2><div class="row"><div><b>Evening message</b><span>At 21:30: who trained, who stopped, who was too fast</span></div><button class="sw ${D.evening ? "on" : ""}" role="switch" aria-checked="${D.evening}" aria-label="Evening message" data-a='{"a":"evening","on":${!D.evening}}'></button></div>
+<div style="padding:14px 0"><b class="c" style="font-weight:700;font-size:21px">Too fast means under</b><div class="mut small" style="margin-bottom:10px">For 20 push-ups. Longer challenges get more time.</div><div class="chips">${[5, 10, 15, 20].map((v) => `<button class="chip ${D.limit === v ? "on" : ""}" data-a='{"a":"limit","v":${v}}'>${v} sec</button>`).join("")}</div></div>
+<h2>What you changed</h2>${D.undo ? `<button class="btn alt" data-a='{"a":"undo"}' style="margin-bottom:8px">Undo last removal</button>` : ""}${D.log.length ? D.log.map((l) => `<div class="small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span class="mut">${esc(nice(l.t.slice(0, 10)))}, ${esc(l.t.slice(11))}</span><br>${esc(l.x)}</div>`).join("") : `<p class="mut">Nothing yet.</p>`}</div>`;
+}
+
+function people() {
+  return `<div class="hero"><div class="wrap"><h1>People</h1></div></div><div class="wrap" style="padding-top:14px"><input class="in" id="find" type="search" placeholder="Search by name" aria-label="Search by name" value="${esc(find)}" autocomplete="off">
+<div class="chips" style="margin-top:10px">${Object.keys(GROUP).map((g) => `<button class="chip ${filter === g ? "on" : ""}" data-f="${g}">${GROUP[g][0]} ${inGroup(g).length}</button>`).join("")}</div><div id="list" style="margin-top:8px"></div></div>`;
+}
+function list() {
+  const el = $("#list"); if (!el) return;
+  const L = inGroup(filter).filter((p) => p.name.toLowerCase().includes(find.trim().toLowerCase())).sort((a, b) => b.n7 - a.n7 || b.level - a.level);
+  el.innerHTML = L.length ? L.slice(0, 100).map(line).join("") : `<p class="mut" style="padding:18px 0">${find ? "Nobody has that name." : "Nobody in this group."}</p>`;
+  setTimeout(work, 30);
+}
+
+const KINDS = [["coins", "Coins"], ["col", "Colour"], ["type", "Crystal type"], ["shield", "Streak shield"], ["boost", "Double XP"], ["core", "Gold core"], ["title", "Title"]];
+const FIRST = { coins: "500", col: "ruby", type: "mirror", shield: "1", boost: "7", core: "1", title: "" };
+const giftName = () => ({ coins: () => `${num(+G.v || 0)} coins`, col: () => `${D.colours.find((c) => c.k === G.v)?.n} crystal`, type: () => `${D.types.find((t) => t.k === G.v)?.n} crystal type`, shield: () => "Streak shield", boost: () => `Double XP for ${pl(+G.v, "day")}`, core: () => "Gold core", title: () => `Title "${G.v.trim()}"` })[G.k]();
+function giftForm() {
+  const pick = (l) => `<div class="chips">${l.map(([v, t, dot]) => `<button class="chip ${G.v === v ? "on" : ""}" data-v="${v}">${dot ? `<i style="background:${dot}"></i>` : ""}${t}</button>`).join("")}</div>`;
+  const body = { coins: () => pick([["100", "100"], ["500", "500"], ["1500", "1,500"], ["5000", "5,000"]]) + `<input class="in" id="amount" inputmode="numeric" placeholder="Another number" aria-label="Number of coins" style="margin-top:8px" value="${["100", "500", "1500", "5000"].includes(G.v) ? "" : esc(G.v)}">`,
+    col: () => pick(D.colours.slice(1).map((c) => [c.k, c.n, HUE[c.k]])), type: () => pick(D.types.slice(1).map((t) => [t.k, t.n])), boost: () => pick([["1", "1 day"], ["3", "3 days"], ["7", "7 days"], ["30", "30 days"]]),
+    title: () => `<input class="in" id="title" maxlength="24" placeholder="For example: Leg Day Boss" aria-label="Title" value="${esc(G.v)}">`, shield: () => `<p class="mut">Covers one empty week, so the streak survives.</p>`, core: () => `<p class="mut">The crystal glows from the inside.</p>` }[G.k]();
+  return `<div class="chips">${KINDS.map(([k, t]) => `<button class="chip ${G.k === k ? "on" : ""}" data-k="${k}">${t}</button>`).join("")}</div><div style="margin:12px 0">${body}</div><input class="in" id="note" maxlength="200" placeholder="Add a note (optional)" aria-label="Note" value="${esc(G.note)}">`;
+}
+
+function one() {
+  const p = P(person); if (!p) { person = 0; return people(); }
+  let cells = ["M", "T", "W", "T", "F", "S", "S"].map((x) => `<em>${x}</em>`).join("");
+  for (let i = 0; i < 28; i++) { const d = add(D.from, i), g = p.gym.includes(d), r = p.days.includes(d), c = `${g ? "y" : r ? "r" : d > D.today ? "f" : ""} ${d === D.today ? "td" : ""}`; cells += g ? `<button class="${c}" data-day="${d}" aria-label="Workout ${nice(d)}">${+d.slice(8)}</button>` : `<u class="${c}">${+d.slice(8)}</u>`; }
+  const sw = (on, lab, small, act, off) => `<div class="row"><div><b>${lab}</b><span>${small}</span></div><button class="sw ${on ? "on" : ""}" role="switch" aria-checked="${on}" aria-label="${lab}" ${off ? "disabled style='opacity:.45'" : `data-a='${JSON.stringify(act)}'`}></button></div>`;
+  const hint = { run: "Log runs and cardio", shop: "Buy with coins", chal: "Short tasks at random times", boost: "Training counts twice", core: "Crystal glows", maker: "Sends challenges for free", types: "Without the level", rare: "Buy them at any level" };
+  return `<div class="hero"><div class="wrap"><button class="back" data-back1>‹ People</button><div class="head"><div><h1>${esc(p.name)}</h1><div style="margin-top:8px">Level ${p.level}</div><div class="mut">${num(p.coins)} coins, Discipline ${p.disc}</div><div style="margin-top:6px;color:${p.stopped ? "#FF9A78" : "#8FE8C0"}">${p.last ? `Trained ${ago(p.last)}` : "No training yet"}</div></div>${gem(p, true)}</div></div></div>
+<div class="wrap">${p.paused ? `<p style="background:#F6D3C8;border-radius:12px;padding:12px 14px;margin-top:14px">Paused. The bot doesn't message them or take new logs.</p>` : ""}
+<h2>Give a gift</h2>${giftForm()}<button class="btn big" data-gift="${p.id}">Send ${esc(giftName())}</button>
+<h2>Functions</h2><div class="mut small" style="margin-bottom:8px">Changes last</div><div class="chips">${[[1, "1 day"], [7, "7 days"], [30, "30 days"], [0, "Forever"]].map(([v, t]) => `<button class="chip ${days === v ? "on" : ""}" data-days="${v}">${t}</button>`).join("")}</div><div style="margin-top:6px">
+${Object.keys(D.features).map((k) => { const f = p.flags[k], own = k === "chal" && p.chalOff; return sw(own ? false : f.on, D.features[k], own ? "They turned this off themselves" : f.until ? `${f.on ? "On" : "Off"} until ${nice(f.until)}` : hint[k], { a: "feature", id: p.id, k, on: !f.on }, own); }).join("")}</div>
+<button class="btn alt" data-a='{"a":"reset","id":${p.id}}' style="margin-top:12px">Back to normal</button>
+<h2>Training</h2><div class="cal">${cells}</div><p class="mut small" style="margin-top:8px">Green is a workout, blue is only a run. Tap a green day to remove it. Weights stay private.</p>
+<h2>Challenges</h2><p>${pl(p.done, "challenge")} done. ${p.fast.length ? `Too fast ${p.fast.length === 1 ? "once" : `${p.fast.length} times`} in 30 days:` : "Never too fast in 30 days."}</p>${p.fast.slice(-5).reverse().map((q) => `<div class="small mut" style="padding-top:4px">${nice(q.date)}: ${esc(q.what)} in ${q.sec} sec</div>`).join("")}
+${p.wait ? `<button class="btn" data-a='{"a":"trust","id":${p.id}}' style="margin-top:10px">Trust ${esc(p.wait)}</button>` : ""}
+${sw(p.counting, "Counting", "They tap after every 5, so it's hard to fake", { a: "count", id: p.id, on: !p.counting })}
+${p.me ? "" : `<h2>Write to ${esc(p.name)}</h2><textarea class="in" id="msg" maxlength="2000" aria-label="Message" placeholder="They can reply through the bot">${esc(notes[p.id] || "")}</textarea><button class="btn big" data-write="${p.id}">Send message</button>
+<button class="btn big ${p.paused ? "" : "bad"}" data-pause="${p.id}" style="margin-top:30px">${p.paused ? "Unpause account" : "Pause account"}</button>`}</div>`;
+}
+
+function sendTab() {
+  const w = S.what, to = `<h2>To</h2><div class="chips">${["all", "active", "grind", "stopped"].map((g) => `<button class="chip ${S.to === g ? "on" : ""}" data-to="${g}">${GROUP[g][0]} ${inGroup(g).length}</button>`).join("")}</div>`;
+  let body = "";
+  if (w === "challenge") {
+    const ex = D.exercises.find((e) => e.k === S.ex) || D.exercises[0]; S.ex = ex.k;
+    const can = inGroup(S.to).filter((p) => !p.isNew && !p.paused && !p.chalOff && p.flags.chal.on && !p.hadToday).length, all = inGroup(S.to).length;
+    body = `<h2>Challenge</h2><div class="chips">${D.exercises.map((e) => `<button class="chip ${e.k === ex.k ? "on" : ""}" data-ex="${e.k}">${e.n}</button>`).join("")}</div>${to}
+<div class="gold"><strong>Sudden challenge</strong><b>${ex.tiers[0]} to ${ex.tiers[3]}</b><strong>${ex.hold ? "seconds of plank" : ex.n}</strong><div style="margin-top:10px">Everyone gets a number for their level</div></div>
+<button class="btn big" data-chal="${can}" ${can ? "" : "disabled"}>${can ? `Send to ${ppl(can)} now` : "Nobody can get one now"}</button>${can < all ? `<p class="mut small" style="margin-top:8px">${ppl(all - can)} won't get it: they turned challenges off, already had one today, or haven't opened the new version.</p>` : ""}`;
+  } else if (w === "gift") body = `<h2>Gift</h2>${giftForm()}${to}<button class="btn big" data-gift="${S.to}" ${inGroup(S.to).length ? "" : "disabled"}>Send ${esc(giftName())} to ${ppl(inGroup(S.to).length)}</button>`;
+  else { const n = inGroup(S.to).filter((p) => !p.me && !p.paused).length; body = `<h2>Message</h2><textarea class="in" id="all" maxlength="2000" aria-label="Message" placeholder="Write it here" style="min-height:130px">${esc(S.text)}</textarea>${to}<button class="btn big" data-msg="${n}" ${n ? "" : "disabled"}>${n ? `Send to ${ppl(n)}` : "Nobody to send to"}</button>`; }
+  return `<div class="hero"><div class="wrap"><h1>Send</h1></div></div><div class="wrap" style="padding-top:14px"><div class="chips">${[["challenge", "Challenge"], ["gift", "Gift"], ["message", "Message"]].map(([k, t]) => `<button class="chip ${w === k ? "on" : ""}" data-what="${k}">${t}</button>`).join("")}</div>${body}</div>`;
+}
+
+function shop() {
+  const f = (k, n, now, s) => `<label class="row"><div><b>${n}</b><span>${s || `Normal price ${num(D.first[k])}`}</span></div><input class="in price" inputmode="numeric" data-price="${k}" value="${k in prices ? esc(prices[k]) : now}"></label>`;
+  return `<div class="hero"><div class="wrap"><h1>Shop prices</h1><div class="mut" style="margin-top:6px">In coins. A workout pays 100, a challenge pays 50</div></div></div><div class="wrap">
+<h2>Help and friends</h2>${f("shield", "Streak shield", D.price.shield)}${f("swap", "Another quest", D.price.swap)}${f("challenge", "Send a challenge", D.price.challenge)}
+<h2>Crystal colours</h2>${D.colours.slice(1).map((c) => f(c.k, c.n, c.p, c.lv ? `Needs level ${c.lv}` : "")).join("")}
+<p class="mut small" style="margin-top:12px">People keep what they already bought. New prices work for everyone within a minute.</p><div class="save"><button class="btn big" data-save>Save prices</button></div></div>`;
+}
+
+const ICON = { today: '<path d="M12 3l8 9-8 9-8-9z"/><path d="M4 12h16"/>', people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-4 3-6 6.500-6s5.900 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .7 3.200 2.600 3.500 5.500"/>', send: '<path d="M13 2L5 13.500h6L10 22l9-12.500h-6.500z"/>', shop: '<path d="M4 8h16l-1.200 12H5.200zM8.500 8V6.500a3.500 3.500 0 017 0V8"/>' };
+let lastKey = "";
+function draw(keep) {
+  const y = scrollY, wx = $(".wall")?.scrollLeft || 0, key = tab + person;
+  $("#app").innerHTML = (person ? one() : { today, people, send: sendTab, shop }[tab]()) + `<nav class="tabs"><div>${[["today", "Today"], ["people", "People"], ["send", "Send"], ["shop", "Shop"]].map(([k, t]) => `<button class="${tab === k ? "on" : ""}" data-t="${k}" ${tab === k ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24">${ICON[k]}</svg>${t}</button>`).join("")}</div></nav>`;
+  list(); scrollTo(0, keep || key === lastKey ? y : 0); if ($(".wall")) $(".wall").scrollLeft = wx; lastKey = key;
+  if (tg && tg.BackButton) person ? tg.BackButton.show() : tg.BackButton.hide();
+  setTimeout(work, 30);
+}
+const back = () => { person = 0; draw(); };
+
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.id === "find") { find = t.value; list(); }
+  if (t.id === "note") G.note = t.value;
+  if (t.id === "msg") notes[person] = t.value;
+  if (t.id === "all") S.text = t.value;
+  if (t.id === "amount" || t.id === "title") { G.v = t.id === "amount" ? t.value.replace(/\D/g, "") : t.value; document.querySelectorAll("[data-v].on").forEach((x) => x.classList.remove("on")); const b = $("[data-gift]"); if (b) b.textContent = `Send ${giftName()}${person ? "" : ` to ${ppl(inGroup(S.to).length)}`}`; }
+  if (t.dataset.price) prices[t.dataset.price] = t.value;
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button,[data-p]"); if (!b || b.disabled || busy || !D) return;
+  const d = b.dataset;
+  if (d.t) { tab = d.t; person = 0; return draw(); }
+  if (d.a) { const act = JSON.parse(d.a); if (act.a === "feature") act.days = days; return call(act); }
+  if (d.p) { person = +d.p; tab = "people"; G = { k: "coins", v: "500", note: "" }; return draw(); }
+  if ("back1" in d) return back();
+  if (d.f) { filter = d.f; tab = "people"; person = 0; return draw(); }
+  if (d.k) { G.k = d.k; G.v = FIRST[d.k]; return draw(true); }
+  if (d.v) { G.v = d.v; return draw(true); }
+  if (d.days) { days = +d.days; return draw(true); }
+  if (d.what) { S.what = d.what; return draw(true); }
+  if (d.to) { S.to = d.to; return draw(true); }
+  if (d.ex) { S.ex = d.ex; return draw(true); }
+  if (d.lift) { const [id, i] = d.lift.split(","), l = P(+id).odd.find((x) => x.i === +i); return ask("Remove this lift?", `${P(+id).name}: ${l.name} ${l.kg} kg x ${l.reps}. They get a message, and you can undo it.`, "Remove lift", () => call({ a: "rmlift", id: +id, i: +i }), true); }
+  if (d.day) return ask(`Remove ${nice(d.day)}?`, `${P(person).name} loses this workout and its XP. They get a message, and you can undo it on the Today tab.`, "Remove workout", () => call({ a: "rmday", id: person, date: d.day }), true);
+  if (d.pause) { const p = P(+d.pause); return p.paused ? call({ a: "pause", id: p.id, on: false }) : ask(`Pause ${p.name}?`, "The bot stops messaging them and doesn't take new logs. Their progress is kept.", "Pause account", () => call({ a: "pause", id: p.id, on: true }), true); }
+  if (d.write) { const text = (notes[person] || "").trim(); if (!text) return toast("Write something first.", true); return call({ a: "write", id: +d.write, text }).then((ok) => { if (ok) { notes[person] = ""; draw(true); } }); }
+  if ("back" in d) { const n = inGroup("stopped").length; return ask("Bring them back?", `${ppl(n)} ${n === 1 ? "gets" : "get"} double XP for 7 days with this note:\n"We miss you at training. Come back this week!"`, `Send to ${ppl(n)}`, () => call({ a: "gift", to: "stopped", k: "boost", v: "7", note: "We miss you at training. Come back this week!" })); }
+  if ("ann" in d) return ask("Tell them about the new version?", "They see their level, and that their old workouts already count.", "Tell them", () => call({ a: "announce" }));
+  if (d.gift) {
+    const solo = /^\d+$/.test(d.gift), to = solo ? +d.gift : d.gift, n = solo ? 1 : inGroup(to).length;
+    if (G.k === "coins" && !(+G.v > 0 && +G.v <= 100000)) return toast("Coins go from 1 to 100,000.", true);
+    if (G.k === "title" && G.v.trim().length < 2) return toast("Write the title first.", true);
+    const go = () => call({ a: "gift", to, k: G.k, v: G.v, note: G.note }).then((ok) => { if (ok) { G.note = ""; draw(true); } });
+    return ask(`Send ${giftName()}?`, `To ${solo ? P(to).name : ppl(n)}${G.note ? `\n"${G.note}"` : ""}`, "Send gift", go);
+  }
+  if (d.chal) return ask("Send it now?", `${D.exercises.find((x) => x.k === S.ex).n[0].toUpperCase() + D.exercises.find((x) => x.k === S.ex).n.slice(1)} to ${ppl(+d.chal)}. You can't take it back.`, "Send challenge", () => call({ a: "challenge", to: S.to, ex: S.ex }));
+  if (d.msg) { if (!S.text.trim()) return toast("Write something first.", true); return ask(`Send to ${ppl(+d.msg)}?`, S.text.trim(), "Send message", () => call({ a: "message", to: S.to, text: S.text }).then((ok) => { if (ok) { S.text = ""; draw(true); } })); }
+  if ("save" in d) { const out = {}; for (const k in prices) { const t = String(prices[k]).replace(/[ ,]/g, ""); if (!/^\d{1,6}$/.test(t) || +t > 100000) return toast("Prices go from 0 to 100,000.", true); out[k] = +t; } if (!Object.keys(out).length) return toast("Nothing changed."); return call({ a: "prices", prices: out }).then((ok) => { if (ok) { prices = {}; draw(true); } }); }
+});
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#071311"); tg.setBackgroundColor("#EDF3EE"); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {} tg.BackButton && tg.BackButton.onClick(back); }
+call({ a: "home" }, true);
+</script></body></html>
