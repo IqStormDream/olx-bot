@@ -7,7 +7,7 @@
 //     CF_API_TOKEN  (secret) API token with "Browser Run - Edit" permission (same)
 //   Bindings: KV namespace, variable name GYM
 //   Trigger events: one Cron "*/30 * * * *"  (every 30 min: missed-exit check,
-//                   08:00 morning message, 21:00 evening check, all Tashkent time)
+//                   08:00 morning message, 21:00 evening check, sudden challenge, all Tashkent time)
 // Then open https://<this-worker>.workers.dev/setup once.
 //
 // Everything you can change lives in Settings inside the bot. Without CF_ACCOUNT_ID /
@@ -36,6 +36,7 @@ const DEFAULTS = {
   notes: {},
   places: [],
   gymDays: [0, 1, 2, 3, 4, 5, 6], // 0 = Sunday ... 6 = Saturday
+  challenges: true, // sudden challenges
 };
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -53,14 +54,6 @@ const COLORS = [["Purple", "#7c5cff"], ["Blue", "#3b82f6"], ["Red", "#ef4444"], 
 const ALIASES = { "bench press": "bench", "bp": "bench", "squats": "squat", "back squat": "squat", "deadlifts": "deadlift", "dl": "deadlift" };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-const GYM_MENU = [
-  [["Trained today", "g_today"], ["What to train", "g_what"]],
-  [["Log a lift", "g_lift"], ["Add a missed day", "g_missed"]],
-  [["This month", "g_month"], ["My PRs", "g_prs"]],
-  [["Progress", "g_prog"], ["Friends", "g_friends"]],
-  [["Fix a mistake", "g_fix"], ["Settings", "g_settings"]],
-];
 
 const SETTINGS_MENU = [
   [["Gym days", "s_days"], ["Monthly goal", "s_goal"]],
@@ -111,12 +104,15 @@ export default {
   // Evening check at 21:00 Tashkent: ask if today isn't logged yet.
   async scheduled(event, env, ctx) {
     if (!env.GYM) return;
-    const chats = JSON.parse((await env.GYM.get("chats")) || "[]");
+    const everyone = JSON.parse((await env.GYM.get("chats")) || "[]");
+    const chats = []; // paused people get no messages
+    for (const id of everyone) if (!(await getJSON(env, `${id}:game`, {})).paused) chats.push(id);
     if (event.cron === "*/30 * * * *") {
       // One cron for everything: missed exits every 30 min, morning at 08:00, evening at 21:00.
       for (const chatId of chats) await watchSession(env, chatId).catch((e) => console.log("watch", e && e.stack));
       const t = new Date(Date.now() + 5 * 3600 * 1000);
       const h = t.getUTCHours(), m = t.getUTCMinutes();
+      await suddenRound(env, chats, t).catch((e) => console.log("sudden", e && e.stack));
       if (h === 8 && m < 30) {
         for (const chatId of chats) await morning(env, chatId).catch((e) => console.log("morning", e && e.stack));
         return;
@@ -131,6 +127,7 @@ export default {
     for (const chatId of chats) {
       const days = await getJSON(env, `${chatId}:days`, {});
       if (days[today()]) continue;
+      if ((await getJSON(env, `${chatId}:runs`, [])).some((r) => r.date === today())) continue;
       if (!isGymDay(await getSettings(env, chatId))) continue;
       await tg(env, "sendMessage", {
         chat_id: chatId,
@@ -155,13 +152,22 @@ async function handle(update, env) {
     const chatId = msg.chat.id;
     await rememberChat(env, chatId, msg.from);
     const text = (msg.text || "").trim();
+    // The welcome message has the menu. Anything else they sent (a lift, a run) still gets handled.
+    if ((await firstLook(env, chatId)) && /^\/(start|menu)/.test(text)) return;
+    if (await isPaused(env, chatId)) return;
 
     if (text.startsWith("/")) {
       await env.GYM.delete(`${chatId}:awaiting`);
-      return showMenu(env, chatId);
+      const cmd = text.slice(1).split(/[\s@]/)[0].toLowerCase();
+      if (cmd === "admin") return admin(env, chatId, 0, "y_home");
+      const direct = { status: "z_status", shop: "z_shop", crystals: "z_types", challenge: "z_ch", run: "z_run", rewards: "z_rew" }[cmd];
+      if (direct) return player(env, chatId, 0, direct);
+      return cmd === "cancel" ? showMenu(env, chatId) : sendMenu(env, chatId, true);
     }
     const awaiting = await env.GYM.get(`${chatId}:awaiting`);
     if (awaiting) return handleAnswer(env, chatId, awaiting, msg);
+
+    if (/^(run|running|jog|cardio|yugurish|бег)(\s|$)/i.test(text)) return logRun(env, chatId, parseRun(text));
 
     const lift = parseLift(text);
     if (lift) await send(env, chatId, await logLift(env, chatId, lift));
@@ -175,6 +181,11 @@ async function handle(update, env) {
   const data = cq.data;
   await tg(env, "answerCallbackQuery", { callback_query_id: cq.id });
   await rememberChat(env, chatId, cq.from);
+  await firstLook(env, chatId);
+  if (await isPaused(env, chatId)) return;
+
+  if (data.startsWith("y_")) return admin(env, chatId, msgId, data);
+  if (data.startsWith("z_")) return player(env, chatId, msgId, data);
 
   if (data === "g_menu") return showMenu(env, chatId);
   if (data.startsWith("pl_")) return pickPlace(env, chatId, msgId, data.slice(3));
@@ -211,7 +222,22 @@ function send(env, chatId, text, extra = {}) {
 }
 
 function showMenu(env, chatId) {
-  return send(env, chatId, "<b>Gym</b>", { reply_markup: keyboard(GYM_MENU) });
+  return sendMenu(env, chatId, false);
+}
+
+// The first time someone uses the new version: keep a copy of their data and tell them where they stand.
+async function firstLook(env, chatId) {
+  const e = await ensureGame(env, chatId);
+  if (!e) return false;
+  await send(env, chatId, welcomeText(e.p, e.c), { reply_markup: keyboard(MAIN_MENU) });
+  if (await isAdmin(env, chatId)) await send(env, chatId, "You're the admin. Send /admin to open your panel.");
+  return true;
+}
+
+async function isPaused(env, chatId) {
+  if (!(await getJSON(env, `${chatId}:game`, {})).paused || (await isAdmin(env, chatId))) return false;
+  await send(env, chatId, "Your account is paused. Your progress is safe. Write to Perfecto if you want to come back.");
+  return true;
 }
 
 function keyboard(rows) {
@@ -373,13 +399,17 @@ async function finishDay(env, chatId, pending, place) {
   const info = { type: "gym", muscles: pending.muscles || [] };
   if (place) info.place = place;
   if (old?.minutes) info.minutes = old.minutes;
+  const before = calc(await loadPlayer(env, chatId));
   const days = await setDay(env, chatId, pending.date, info);
   await env.GYM.delete(`${chatId}:pending`);
+  const me = await loadPlayer(env, chatId, { days });
+  const now = calc(me), streak = weekStreak(me, now);
   const st = stats(days);
   const what = info.muscles.length ? ` (${info.muscles.join(", ")})` : "";
   const where = place ? ` at ${place}` : "";
-  await send(env, chatId, `Logged ${pending.date === today() ? "today" : prettyDate(pending.date)} as a gym day${esc(what + where)}.\nThis month: ${st.thisMonth.length} / ${s.goal}. This week: ${plural(st.thisWeek.length, "session")}.\nWeekly streak: ${plural(st.streak, "week")} in a row.`);
+  await send(env, chatId, `Logged ${pending.date === today() ? "today" : prettyDate(pending.date)} as a gym day${esc(what + where)}.\nThis month: ${st.thisMonth.length} / ${s.goal}. This week: ${plural(st.thisWeek.length, "session")}.\nWeekly streak: ${plural(streak, "week")} in a row.\n${gainText(before, now)}`);
   await afterGymDay(env, chatId);
+  await afterXP(env, chatId, { days });
   return showMenu(env, chatId);
 }
 
@@ -438,6 +468,7 @@ async function finishSession(env, chatId, session, endTs) {
     const pending = { date, muscles: days[date].muscles, place: session.place, auto: true };
     await env.GYM.put(`${chatId}:pending`, JSON.stringify(pending));
     await afterGymDay(env, chatId);
+    await afterXP(env, chatId, { days });
     return send(env, chatId, `Session at ${esc(session.place)}: <b>${fmtMinutes(minutes)}</b> (${tashkentTime(session.start)} to ${tashkentTime(now)}).\nLogged as a gym day. What did you train? Pick up to 3, then Done.`, { reply_markup: pickerKeyboard(s.muscles, pending.muscles) });
   }
 }
@@ -528,6 +559,7 @@ async function gymAction(env, chatId, action) {
 }
 
 async function logLift(env, chatId, lift) {
+  const before = calc(await loadPlayer(env, chatId));
   const days = await getJSON(env, `${chatId}:days`, {});
   if (dayInfo(days[today()])?.type !== "gym") {
     await setDay(env, chatId, today(), { type: "gym", muscles: [] });
@@ -548,7 +580,8 @@ async function logLift(env, chatId, lift) {
   } else {
     text += `\nYour PR is ${old.kg} kg x ${old.reps} (${prettyDate(old.date)}).`;
   }
-  return text;
+  const { c } = await afterXP(env, chatId, { lifts: lifts.slice(-1000) });
+  return `${text}\n${gainText(before, c)}`;
 }
 
 // ---------- fixing mistakes ----------
@@ -581,7 +614,8 @@ async function undoLift(env, chatId) {
   const last = lifts.pop();
   if (!last) return "No lifts to remove.";
   await env.GYM.put(`${chatId}:lifts`, JSON.stringify(lifts));
-  const prs = JSON.parse(JSON.stringify(HISTORY.prs));
+  // Only the owner has records from before the bot.
+  const prs = (await env.GYM.get(`${chatId}:seeded`)) ? JSON.parse(JSON.stringify(HISTORY.prs)) : {};
   for (const l of lifts) {
     const p = prs[l.name];
     if (!p || l.kg > p.kg || (l.kg === p.kg && l.reps > p.reps)) prs[l.name] = { kg: l.kg, reps: l.reps, date: l.date };
@@ -701,7 +735,7 @@ async function settingsAction(env, chatId, msgId, data) {
   if (data === "s_notif" || data.startsWith("nt_")) {
     if (data.startsWith("nt_")) {
       const k = data.slice(3);
-      if (["morning", "nudges", "weekly"].includes(k)) s[k] = s[k] === false;
+      if (["morning", "nudges", "weekly", "challenges"].includes(k)) s[k] = s[k] === false;
       if (/^d\d$/.test(k)) {
         const wd = +k[1];
         s.gymDays = s.gymDays.includes(wd) ? s.gymDays.filter((x) => x !== wd) : [...s.gymDays, wd].sort();
@@ -717,6 +751,7 @@ async function settingsAction(env, chatId, msgId, data) {
       [[`8:00 what to train: ${on("morning")}`, "nt_morning"]],
       [[`Friend nudges: ${on("nudges")}`, "nt_nudges"]],
       [[`Sunday report: ${on("weekly")}`, "nt_weekly"]],
+      [[`Sudden challenges: ${on("challenges")}`, "nt_challenges"]],
       [["Back", "g_settings"]],
     ]);
     if (data.startsWith("nt_")) return tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: kb });
@@ -760,6 +795,7 @@ function showGoals(env, chatId, s) {
 }
 
 async function handleAnswer(env, chatId, what, msg) {
+  if (["run", "reward", "question"].includes(what) || what.startsWith("adm:")) return gameAnswer(env, chatId, what, msg);
   const s = await getSettings(env, chatId);
   const text = (msg.text || "").trim();
   let reply;
@@ -849,6 +885,8 @@ async function sendCalendar(env, ownerId, ym, toChat = ownerId, story = false) {
   const s = await getSettings(env, ownerId);
   const [y, m] = ym.split("-").map(Number);
   const st = stats(days);
+  const who = await loadPlayer(env, ownerId, { days });
+  st.streak = weekStreak(who, calc(who)); // counts streak shields too
   const before = parseInt((await env.GYM.get(`${ownerId}:prev`)) || "0", 10);
   const monthDays = {};
   for (const d of Object.keys(days)) if (d.startsWith(ym)) monthDays[+d.slice(8)] = dayInfo(days[d]);
@@ -1032,8 +1070,8 @@ async function friendsAction(env, chatId, data) {
   return send(env, chatId, "Unknown action.", { reply_markup: keyboard([back]) });
 }
 
-async function screenshot(env, html, width = 1536, height = 1024) {
-  for (const path of ["browser-run", "browser-rendering", "browser-run"]) {
+async function screenshot(env, html, width = 1536, height = 1024, tries = 3) {
+  for (const path of ["browser-run", "browser-rendering", "browser-run"].slice(0, tries)) {
     try {
       const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/${path}/screenshot`, {
         method: "POST",
@@ -1047,7 +1085,7 @@ async function screenshot(env, html, width = 1536, height = 1024) {
       const type = res.headers.get("content-type") || "";
       if (res.ok && type.startsWith("image/")) return new Uint8Array(await res.arrayBuffer());
       console.log("screenshot failed", path, res.status, (await res.text()).slice(0, 300));
-      if (res.status === 429) await new Promise((r) => setTimeout(r, 10000)); // free plan: wait and retry
+      if (res.status === 429 && tries > 1) await new Promise((r) => setTimeout(r, 10000)); // free plan: wait and retry
     } catch (e) {
       console.log("screenshot error", path, e && e.message);
     }
@@ -1469,7 +1507,7 @@ async function lastMonthChampion(env, chatId, ym) {
 const PROGRESS_MENU = [
   [["Lift chart", "pg_lift"], ["Weight chart", "pg_wchart"]],
   [["Log weight", "pg_w"], ["Progress photo", "pg_photo"]],
-  [["Compare photos", "pg_cmp"]],
+  [["Compare photos", "pg_cmp"], ["Month and year", "pg_year"]],
   [["Back", "g_menu"]],
 ];
 
@@ -1477,6 +1515,7 @@ async function progressAction(env, chatId, data) {
   const s = await getSettings(env, chatId);
   if (data === "g_prog") return send(env, chatId, "<b>Progress</b>", { reply_markup: keyboard(PROGRESS_MENU) });
 
+  if (data === "pg_year") return send(env, chatId, await yearText(env, chatId), { reply_markup: keyboard(PROGRESS_MENU) });
   if (data === "pg_w") {
     await env.GYM.put(`${chatId}:awaiting`, "weight");
     return send(env, chatId, "Send your body weight in kg, for example <code>72.5</code>. Or send /cancel.");
@@ -1817,3 +1856,1469 @@ async function webhookSecret(token) {
 function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
+
+// =====================================================================
+// LEVELS, COINS, CRYSTAL, CHALLENGES, SHOP, ADMIN
+//
+// XP is never stored as a number. It is worked out every time from what each
+// person already logged (days, lifts, runs, finished challenges), so everyone
+// keeps their progress and fixing a day also fixes the XP.
+// New data lives in its own keys: <id>:game, <id>:runs, <id>:chnow, <id>:chlog.
+// The old keys (days, lifts, prs, settings, friends...) keep their old format.
+// Before the first change for a person, all their old data is copied to backup:v1:<id>.
+// =====================================================================
+
+const STATS = ["Discipline", "Strength", "Core", "Endurance", "Power"]; // order = corners of the crystal
+const COLOURS = {
+  emerald: { n: "Emerald", p: 0 }, ruby: { n: "Ruby", p: 1500 }, sapphire: { n: "Sapphire", p: 1500 }, amethyst: { n: "Amethyst", p: 1500 },
+  topaz: { n: "Topaz", p: 1500 }, lime: { n: "Lime", p: 1500 }, rose: { n: "Rose", p: 1500 }, ice: { n: "Ice", p: 1500 },
+  sunset: { n: "Sunset", p: 3000 }, aurora: { n: "Aurora", p: 3000 }, night: { n: "Night", p: 5000, lv: 10 }, diamond: { n: "Diamond", p: 5000, lv: 10 },
+};
+const TYPES = { rough: { n: "Rough", lv: 1 }, gem: { n: "Gem", lv: 3 }, mirror: { n: "Mirror", lv: 8 }, crown: { n: "Crown", lv: 15 }, star: { n: "Star", lv: 25 } };
+const REWARDS = [
+  [25, "Streak shield", "It covers one empty week, so your weekly streak survives."],
+  [50, "Gold core", "Your crystal now glows from the inside. Coins can't buy it. You get it by showing up."],
+  [75, "Double XP", "Pick one day each month when training counts twice."],
+  [100, "Challenger", "You can send your friends sudden challenges for free."],
+];
+const PRICE = { shield: 400, swap: 100, challenge: 150 };
+const EXERCISES = {
+  push: { n: "push-ups", tiers: [5, 10, 20, 30], sec: 0.5 },
+  squat: { n: "squats", tiers: [10, 20, 30, 40], sec: 0.5 },
+  situp: { n: "sit-ups", tiers: [10, 15, 20, 30], sec: 0.6 },
+  lunge: { n: "lunges", tiers: [10, 15, 20, 30], sec: 0.6 },
+  plank: { n: "second plank", tiers: [20, 30, 45, 60], hold: true },
+};
+const FEATURES = {
+  run: ["Run tracking", true], shop: ["Shop", true], chal: ["Sudden challenges", true],
+  boost: ["Double XP", false], core: ["Gold core", false], maker: ["Challenger", false],
+  types: ["All crystal types", false], rare: ["Night and Diamond at any level", false],
+};
+const DURATIONS = [[1, "1 day"], [7, "7 days"], [30, "30 days"], [0, "forever"]];
+const STAT_OF = {
+  chest: "Strength", back: "Strength", biceps: "Strength", arms: "Strength", forearms: "Strength", lats: "Strength",
+  shoulders: "Power", triceps: "Power", legs: "Power", traps: "Power", glutes: "Power", quads: "Power", hamstrings: "Power", calves: "Power",
+  abs: "Core", core: "Core",
+};
+
+const MAIN_MENU = [
+  [["⚔️ Start today's quest", "z_quest"]],
+  [["💎 My status", "z_status"], ["🏃 Log a run", "z_run"]],
+  [["🏋️ Log a lift", "g_lift"], ["📅 This month", "g_month"]],
+  [["⚡ Challenge", "z_ch"], ["🏆 Discipline rewards", "z_rew"]],
+  [["🛒 Shop", "z_shop"], ["👥 Friends", "g_friends"]],
+  [["📈 Progress", "g_prog"], ["⚙️ More", "z_more"]],
+];
+const MORE_MENU = [
+  [["Trained today", "g_today"], ["Add a missed day", "g_missed"]],
+  [["What to train", "g_what"], ["My PRs", "g_prs"]],
+  [["Fix a mistake", "g_fix"], ["Settings", "g_settings"]],
+  [["Ask a question", "z_ask"]],
+  [["🏠 Menu", "g_menu"]],
+];
+
+const HOME = ["🏠 Menu", "g_menu"];
+const num = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const addDays = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
+const monday = (d) => addDays(d, -((new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7));
+const statPoints = (xp) => 10 + Math.floor(35 * Math.sqrt(Math.max(0, xp) / 700));
+const levelOf = (xp) => Math.floor((1 + Math.sqrt(1 + (4 * xp) / 75)) / 2);
+const levelStart = (n) => 75 * n * (n - 1);
+function hash(s) { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; }
+
+// ---------- working out a player's level ----------
+
+async function loadPlayer(env, id, over = {}) {
+  const g = (k, f) => (k in over ? over[k] : getJSON(env, `${id}:${k}`, f));
+  const [days, lifts, runs, game, chlog, prev, seeded, name, settings] = await Promise.all([
+    g("days", {}), g("lifts", []), g("runs", []), g("game", null), g("chlog", []), g("prev", 0),
+    env.GYM.get(`${id}:seeded`), env.GYM.get(`${id}:name`), getSettings(env, id),
+  ]);
+  return { id, days, lifts, runs, game: game || {}, isNew: !game, chlog, prev: +prev || 0, seeded: !!seeded, name: name || "Friend", s: settings };
+}
+
+const boosted = (game, d) => (game.boosts || []).some((b) => d >= b.from && d <= b.to);
+
+function feature(p, key) {
+  const f = p.game.flags?.[key];
+  if (f && (!f.until || f.until >= today())) return f.on;
+  return FEATURES[key][1];
+}
+
+// How often each date had a new record. The first entry of a lift doesn't count.
+function prDates(p) {
+  const best = p.seeded ? JSON.parse(JSON.stringify(HISTORY.prs)) : {};
+  const out = {};
+  for (const l of p.lifts) {
+    const b = best[l.name];
+    if (!b) best[l.name] = l;
+    else if (l.kg > b.kg || (l.kg === b.kg && l.reps > b.reps)) { best[l.name] = l; out[l.date] = (out[l.date] || 0) + 1; }
+  }
+  return out;
+}
+
+// upto: work it out as it was on that date.
+function calc(p, upto = "9999") {
+  const xp = { Discipline: 0, Strength: 0, Core: 0, Endurance: 0, Power: 0 };
+  const prs = prDates(p);
+  const liftsOn = {};
+  for (const l of p.lifts) (liftsOn[l.date] = liftsOn[l.date] || new Set()).add(l.name);
+
+  // Workouts from before the bot have no dates, so they always count.
+  for (const k of ["Strength", "Power", "Core"]) xp[k] += p.prev * 25;
+  xp.Discipline += p.prev * 25;
+
+  const gym = Object.keys(p.days).filter((d) => d <= upto && dayInfo(p.days[d]).type === "gym").sort();
+  for (const d of gym) {
+    const muscles = dayInfo(p.days[d]).muscles || [];
+    let gain = 50 + 15 * Math.min(3, muscles.length) + 10 * Math.min(5, liftsOn[d]?.size || 0) + 20 * Math.min(3, prs[d] || 0);
+    if (boosted(p.game, d)) gain *= 2;
+    let to = [...new Set(muscles.map((m) => STAT_OF[m.toLowerCase()]).filter(Boolean))];
+    if (!to.length) to = ["Strength", "Power", "Core"];
+    for (const k of to) xp[k] += gain / to.length;
+  }
+
+  // One run a day counts (the longest one).
+  const runs = {};
+  for (const r of p.runs) if (r.date <= upto && (!runs[r.date] || r.min > runs[r.date].min)) runs[r.date] = r;
+  let far = 0;
+  for (const d of Object.keys(runs).sort()) {
+    let gain = 50 + Math.min(60, Math.round(runs[d].min));
+    if (runs[d].km > far) { if (far) gain += 20; far = runs[d].km; }
+    if (boosted(p.game, d)) gain *= 2;
+    xp.Endurance += gain;
+  }
+
+  const active = [...new Set([...gym, ...Object.keys(runs)])].sort();
+  xp.Discipline += active.length * 25;
+  const weeks = {};
+  for (const d of active) weeks[monday(d)] = (weeks[monday(d)] || 0) + 1;
+  xp.Discipline += Object.values(weeks).filter((n) => n >= 3).length * 100;
+  const done = p.chlog.filter((c) => c.ok && c.date <= upto);
+  xp.Discipline += done.length * 40;
+
+  const total = Math.round(Object.values(xp).reduce((a, b) => a + b, 0));
+  const level = levelOf(total);
+  const pts = p.game.pts || {};
+  const stats = {};
+  for (const k of STATS) stats[k] = statPoints(xp[k]) + (upto === "9999" ? pts[k] || 0 : 0);
+  const spentPts = Object.values(pts).reduce((a, b) => a + b, 0);
+  return {
+    xp, total, level, stats, gym, runs, active, weeks,
+    into: total - levelStart(level), need: 150 * level, left: levelStart(level + 1) - total,
+    coins: Math.max(0, 100 * active.length + 50 * done.length + (p.game.giftCoins || 0) - (p.game.spent || 0)),
+    points: Math.max(0, 3 * (level - 1) - spentPts),
+  };
+}
+
+const hasCore = (p, c) => c.stats.Discipline >= 50 || !!p.game.core || feature(p, "core");
+const hasMaker = (p, c) => c.stats.Discipline >= 100 || feature(p, "maker");
+const typeOpen = (p, c, t) => c.level >= TYPES[t].lv || (p.game.types || []).includes(t) || feature(p, "types");
+const colourLevel = (p, c, k) => !COLOURS[k].lv || c.level >= COLOURS[k].lv || feature(p, "rare");
+const owns = (p, k) => k === "emerald" || (p.game.colours || []).includes(k);
+function look(p, c) {
+  const kind = p.game.type && typeOpen(p, c, p.game.type) ? p.game.type : c.level >= 3 ? "gem" : "rough";
+  const col = p.game.colour && owns(p, p.game.colour) ? p.game.colour : "emerald";
+  return { kind, col, gold: hasCore(p, c) ? 1 : 0, vals: shape(c.stats) };
+}
+// The crystal shows the balance of the stats. Above 50 it is scaled so it always fits.
+function shape(stats, max) {
+  const m = Math.max(50, max || Math.max(...Object.values(stats)));
+  return STATS.map((k) => Math.round((stats[k] / m) * 50));
+}
+
+function shields(p, c) { return (p.game.shields || 0) + (c.stats.Discipline >= 25 ? 1 : 0); }
+// Weeks in a row with training. Each shield covers one empty week.
+function weekStreak(p, c) {
+  let left = shields(p, c), n = 0, w = monday(today());
+  if (!c.weeks[w]) w = addDays(w, -7); // this week isn't over yet
+  for (let i = 0; i < 260; i++, w = addDays(w, -7)) {
+    if (c.weeks[w]) n++;
+    else if (left > 0 && Object.keys(c.weeks).some((x) => x < w)) left--;
+    else break;
+  }
+  return Math.max(n, stats(p.days).streak); // never less than the bot showed before
+}
+
+function questFor(p) {
+  const list = lastTrainedMap(p.days, p.s.muscles).sort((x, y) => y.ago - x.ago);
+  if (!list.length) return { muscles: [] };
+  const skip = p.game.swap?.date === today() ? p.game.swap.n : 0;
+  const top = list[skip % list.length];
+  const name = PAIRS[top.m.toLowerCase()];
+  const partner = name && list.find((x) => x.m.toLowerCase() === name.toLowerCase());
+  return { muscles: [top, partner].filter(Boolean).map((x) => x.m) };
+}
+
+async function saveGame(env, id, game) { await env.GYM.put(`${id}:game`, JSON.stringify(game)); }
+
+// First time a person is seen by the new version: back up their data, then open their game record.
+async function ensureGame(env, id) {
+  if (await env.GYM.get(`${id}:game`)) return null;
+  const copy = {};
+  for (const k of ["days", "lifts", "prs", "prev", "settings", "weights", "friends", "milestones", "photos", "seeded", "name"]) copy[k] = await env.GYM.get(`${id}:${k}`);
+  if (!(await env.GYM.get(`backup:v1:${id}`))) await env.GYM.put(`backup:v1:${id}`, JSON.stringify(copy));
+
+  // An old bug gave friends the owner's bench record when they removed a lift. Put their own best back.
+  const prs = JSON.parse(copy.prs || "{}");
+  if (!copy.seeded && Object.values(prs).some((x) => x.date === "before the bot")) {
+    const own = bestLifts(JSON.parse(copy.lifts || "[]"), {});
+    await env.GYM.put(`${id}:prs`, JSON.stringify(own));
+  }
+  const p = await loadPlayer(env, id);
+  const c = calc(p);
+  p.game = { v: 1, lastLevel: c.level, lastDisc: REWARDS.filter((r) => c.stats.Discipline >= r[0]).length };
+  await saveGame(env, id, p.game);
+  return { p, c };
+}
+
+function bestLifts(lifts, start) {
+  const best = JSON.parse(JSON.stringify(start));
+  for (const l of lifts) {
+    const b = best[l.name];
+    if (!b || l.kg > b.kg || (l.kg === b.kg && l.reps > b.reps)) best[l.name] = { kg: l.kg, reps: l.reps, date: l.date };
+  }
+  return best;
+}
+
+function welcomeText(p, c) {
+  const n = c.gym.length + p.prev;
+  const kept = n ? `\n\n<b>Nothing was lost.</b> Your ${plural(n, "workout")} already ${n === 1 ? "counts" : "count"}, so you start at <b>level ${c.level}</b> with ${num(c.coins)} coins.` : "\n\nYou start at level 1. Your first workout moves you up fast.";
+  return `<b>The gym bot has levels now</b>${kept}\n\nTraining, runs and challenges give XP and coins. Your five stats build your own crystal.\n\nOnce in a while you'll get a short sudden challenge, like 20 push-ups. You can turn them off in Settings > Notifications.\n\nPerfecto runs this bot. He can see your training days, level and how fast you answer challenges. He can't see your weights, body weight, photos or runs, unless a lift looks like a typing mistake.`;
+}
+
+// Call after anything that can give XP. Announces new levels and Discipline rewards once.
+async function afterXP(env, id, over = {}) {
+  const p = await loadPlayer(env, id, over);
+  const c = calc(p);
+  if (p.isNew) return { p, c };
+  const disc = REWARDS.filter((r) => c.stats.Discipline >= r[0]).length;
+  const from = p.game.lastLevel || c.level, had = p.game.lastDisc || 0;
+  if (c.level > from || disc > had) {
+    p.game.lastLevel = Math.max(from, c.level);
+    p.game.lastDisc = Math.max(had, disc);
+    await saveGame(env, id, p.game);
+  }
+  if (c.level > from) {
+    const opened = Object.keys(TYPES).filter((t) => TYPES[t].lv > from && TYPES[t].lv <= c.level);
+    const text = `<b>Level ${c.level}!</b>\nYou have ${plural(c.points, "point")} to spend.` + (opened.length ? `\n<b>${opened.map((t) => TYPES[t].n).join(" and ")}</b> crystal is open.` : "");
+    const kb = [[["💎 My status", "z_status"], ["⬆️ Spend points", "z_pts"]]];
+    if (opened.length) kb.unshift([[`✨ Wear ${TYPES[opened[opened.length - 1]].n}`, `z_type_${opened[opened.length - 1]}`]]);
+    await sendCard(env, id, levelCard(p, c, from), 485, text, keyboard(kb));
+  }
+  if (disc > had) {
+    const r = REWARDS[disc - 1];
+    await sendCard(env, id, rewardCard(p, c, r), 1230, `<b>${r[1]}</b> unlocked with ${c.stats.Discipline} Discipline.\n${r[2]}`, keyboard([[["🏆 All rewards", "z_rew"], HOME]]));
+  }
+  return { p, c };
+}
+
+function gainText(b, a) {
+  const xp = a.total - b.total, coins = a.coins - b.coins;
+  if (xp <= 0) return `Level ${a.level}. ${num(a.left)} XP to level ${a.level + 1}.`;
+  return `<b>+${num(xp)} XP</b>${coins > 0 ? `, +${num(coins)} coins` : ""}. ${num(a.left)} XP to level ${a.level + 1}.`;
+}
+
+// ---------- menu ----------
+
+async function sendMenu(env, id, card) {
+  const p = await loadPlayer(env, id), c = calc(p);
+  const now = await getJSON(env, `${id}:chnow`, null);
+  const text = `<b>Level ${c.level}</b>, ${num(c.left)} XP to level ${c.level + 1}\n${num(c.coins)} coins`;
+  if (!card) return send(env, id, text, { reply_markup: keyboard(MAIN_MENU) });
+  const q = menuQuests(p, c, now);
+  if (await sendCard(env, id, menuCard(p, c, q), 1000, text, keyboard(MAIN_MENU), { tries: 1, noText: true })) return;
+  return send(env, id, `${text}\n\n<b>Today's quests</b>\n${q.map((x) => `${x[3] ? "✅" : "▫️"} ${esc(x[0])} (${x[2]})`).join("\n")}`, { reply_markup: keyboard(MAIN_MENU) });
+}
+
+function menuQuests(p, c, now) {
+  const t = today();
+  const info = dayInfo(p.days[t]);
+  const did = info?.type === "gym", ran = !!c.runs[t];
+  const m = did ? info.muscles || [] : questFor(p).muscles;
+  const x2 = boosted(p.game, t);
+  const xp = (50 + 15 * Math.min(3, m.length)) * (x2 ? 2 : 1) + 25;
+  const wk = c.weeks[monday(t)] || 0;
+  const ch = p.chlog.find((x) => x.date === t && x.ok);
+  const wait = now && now.date === t;
+  return [
+    [m.join(" and ") || "Any workout", did ? "Done today" : ran ? "You ran today. This one is extra" : x2 ? "Double XP today" : "Today's workout", `+${xp} XP`, did],
+    ["Train 3 days this week", `${Math.min(3, wk)} of 3 done`, "+100 XP", wk >= 3],
+    ["Sudden challenge", !chalOn(p) ? "Turned off" : ch ? `${ch.n} ${EXERCISES[ch.ex]?.n || ""}, done` : wait ? `${now.n} ${EXERCISES[now.ex].n} is waiting for you` : "Comes at a random time", "+40 XP", !!ch],
+  ];
+}
+
+const chalOn = (p) => p.s.challenges !== false && feature(p, "chal");
+
+// ---------- player buttons ----------
+
+async function player(env, id, msgId, data) {
+  const a = data.slice(2);
+  const p = await loadPlayer(env, id), c = calc(p);
+  const back = (t, d) => keyboard([[[t, d], HOME]]);
+  const edit = (text, kb) => tg(env, "editMessageText", { chat_id: id, message_id: msgId, text, parse_mode: "HTML", reply_markup: kb });
+
+  if (a === "more") return send(env, id, "<b>More</b>", { reply_markup: keyboard(MORE_MENU) });
+
+  if (a === "quest") {
+    if (dayInfo(p.days[today()])?.type === "gym") return send(env, id, "You already trained today. Recover well, or log a lift or a run.", { reply_markup: keyboard([[["🏋️ Log a lift", "g_lift"], ["🏃 Log a run", "z_run"]], [HOME]]) });
+    const q = questFor(p).muscles;
+    if (!q.length) return startPicker(env, id, today());
+    const place = lastPlace(p);
+    return send(env, id, `<b>Today's quest: ${esc(q.join(" and "))}</b>\nTrain, then tap Done.${place ? ` I'll log it at ${esc(place)}.` : ""}`, {
+      reply_markup: keyboard([[["✅ Done, log it", "z_qdone"]], [["I trained something else", "g_today"]], [[`🔄 Another quest (${PRICE.swap} coins)`, "z_qswap"], ["🏃 I ran instead", "z_run"]], [HOME]]),
+    });
+  }
+  if (a === "qdone") {
+    if (dayInfo(p.days[today()])?.type === "gym") return send(env, id, "Today is already logged.", { reply_markup: back("💎 My status", "z_status") });
+    await tg(env, "editMessageReplyMarkup", { chat_id: id, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+    return finishDay(env, id, { date: today(), muscles: questFor(p).muscles }, lastPlace(p));
+  }
+  if (a === "qswap") {
+    if (c.coins < PRICE.swap) return send(env, id, `You need ${PRICE.swap} coins for another quest. A workout pays 100.`, { reply_markup: back("⚔️ Quest", "z_quest") });
+    p.game.spent = (p.game.spent || 0) + PRICE.swap;
+    p.game.swap = { date: today(), n: (p.game.swap?.date === today() ? p.game.swap.n : 0) + 1 };
+    await saveGame(env, id, p.game);
+    return player(env, id, msgId, "z_quest");
+  }
+
+  if (a === "status") {
+    const kb = [[["✨ Change my crystal", "z_mix"], ["🏆 Rewards", "z_rew"]], [HOME]];
+    if (c.points) kb.unshift([[`⬆️ Spend ${plural(c.points, "point")}`, "z_pts"]]);
+    return sendCard(env, id, statusCard(p, c), statusHeight(c), statusText(p, c), keyboard(kb));
+  }
+  if (a === "pts" || a.startsWith("pt_")) {
+    if (a.startsWith("pt_")) {
+      const [, k, n] = a.split("_");
+      const stat = STATS[+k], add = Math.min(+n || 0, c.points);
+      if (stat && +k > 0 && add > 0) {
+        p.game.pts = { ...(p.game.pts || {}), [stat]: (p.game.pts?.[stat] || 0) + add };
+        await saveGame(env, id, p.game);
+      }
+    }
+    const d = calc(p);
+    const text = `<b>${plural(d.points, "point")} to spend</b>\nDiscipline ${d.stats.Discipline} (you can only earn this one)\n${STATS.slice(1).map((k) => `${k} ${d.stats[k]}`).join("\n")}`;
+    const kb = keyboard([...(d.points ? STATS.slice(1).map((k, i) => [[`${k} +1`, `z_pt_${i + 1}_1`], ["+5", `z_pt_${i + 1}_5`]]) : []), [["💎 My status", "z_status"], HOME]]);
+    return a === "pts" ? send(env, id, text, { reply_markup: kb }) : edit(text, kb);
+  }
+
+  if (a === "run") {
+    if (!feature(p, "run")) return send(env, id, "Run tracking is off for you right now.", { reply_markup: back("Menu", "g_menu") });
+    await env.GYM.put(`${id}:awaiting`, "run");
+    const last = p.runs[p.runs.length - 1];
+    return send(env, id, `Send the distance and the time:\n<code>5 28</code> (5 km in 28 minutes)\n\nFor a treadmill, bike or other cardio, send just the time: <code>30 min</code>${last ? `\n\nLast time: ${runText(last)} on ${prettyDate(last.date)}.` : ""}\nOr send /cancel.`);
+  }
+  if (a === "rundel") {
+    const r = p.runs.pop();
+    if (!r) return send(env, id, "No runs to remove.", { reply_markup: keyboard([[HOME]]) });
+    await env.GYM.put(`${id}:runs`, JSON.stringify(p.runs));
+    return send(env, id, `Removed: ${runText(r)} on ${prettyDate(r.date)}.`, { reply_markup: keyboard([[HOME]]) });
+  }
+
+  if (a === "rew") {
+    const month = today().slice(0, 7), d = c.stats.Discipline;
+    const next = REWARDS.find((r) => d < r[0]);
+    const text = `<b>Discipline ${d}</b>\n${REWARDS.map((r) => `${d >= r[0] ? "✅" : "▫️"} ${r[0]}: <b>${r[1]}</b>. ${r[2]}`).join("\n")}\n\n${next ? `${next[0] - d} more to ${next[1]}. ` : "You have them all. "}You earn Discipline by training, finishing 3 days a week and doing challenges.`;
+    const kb = [[HOME]];
+    if (d >= 75 && p.game.dbl !== month && !boosted(p.game, today())) kb.unshift([["✨ Use this month's double XP today", "z_dbl"]]);
+    return send(env, id, text, { reply_markup: keyboard(kb) });
+  }
+  if (a === "dbl") {
+    const month = today().slice(0, 7);
+    if (c.stats.Discipline < 75 || p.game.dbl === month) return send(env, id, "You already used it this month.", { reply_markup: back("🏆 Rewards", "z_rew") });
+    p.game.dbl = month;
+    p.game.boosts = [...(p.game.boosts || []), { from: today(), to: today() }];
+    await saveGame(env, id, p.game);
+    await afterXP(env, id);
+    return send(env, id, "Double XP is on until midnight. Make it count.", { reply_markup: back("⚔️ Quest", "z_quest") });
+  }
+
+  if (/^(shop|cols|types|buy|wear|col|type|mix|see|shield|bshield|goal|gset|gclaim|send|sendto)(_|$)/.test(a)) return shop(env, id, msgId, a, p, c);
+  if (a === "ch" || a.startsWith("c")) return challenge(env, id, msgId, a, p, c);
+
+  if (a === "ask") {
+    await env.GYM.put(`${id}:awaiting`, "question");
+    return send(env, id, "Write your question. It goes to Perfecto. Or send /cancel.");
+  }
+  return sendMenu(env, id);
+}
+
+function lastPlace(p) {
+  for (const d of Object.keys(p.days).sort().reverse()) { const x = dayInfo(p.days[d]).place; if (x) return x; }
+  return "";
+}
+
+function statusText(p, c) {
+  const month = c.gym.filter((d) => d.startsWith(today().slice(0, 7))).length;
+  return `<b>Level ${c.level}</b>, ${num(c.total)} XP. ${num(c.left)} XP to level ${c.level + 1}.\n${STATS.map((k) => `${k} ${c.stats[k]}`).join(", ")}\n${MONTHS[+today().slice(5, 7) - 1]}: ${month} of ${p.s.goal} workouts. ${num(c.coins)} coins.`;
+}
+
+// ---------- runs ----------
+
+const runText = (r) => (r.km ? `${r.km} km in ${fmtMinutes(Math.round(r.min))}` : `${fmtMinutes(Math.round(r.min))} of cardio`);
+
+// "run 5 28", "5km 28min", "run 5.2 31:20", "30 min"
+function parseRun(text) {
+  const t = text.trim().toLowerCase().replace(/,/g, ".").replace(/^(run|running|jog|cardio|yugurish|бег)\b\s*/i, "");
+  let m = t.match(/^(\d+(?:\.\d+)?)\s*(?:km|км)?\s*(?:in\s+|\s)\s*(\d+)(?::(\d{2}))?\s*(?:min|m|мин|minutes)?$/) || t.match(/^(\d+(?:\.\d+)?)\s*(?:km|км)\s*(\d+)(?::(\d{2}))?\s*(?:min|m|мин|minutes)?$/);
+  if (m) return { km: +m[1], min: +m[2] + (m[3] ? +m[3] / 60 : 0) };
+  m = t.match(/^(\d+)\s*(?:min|m|мин|minutes)$/);
+  return m ? { km: 0, min: +m[1] } : null;
+}
+
+async function logRun(env, id, r) {
+  if (!r) return send(env, id, "I didn't get that. Send it like <code>5 28</code> (km, minutes) or <code>30 min</code>. Or /cancel.");
+  if (r.min < 5 || r.min > 600 || r.km > 100) return send(env, id, "That doesn't look right. The time goes in minutes, from 5 to 600. Try again, or /cancel.");
+  if (r.km && r.min / r.km < 2.5) return send(env, id, `${r.km} km in ${Math.round(r.min)} minutes is faster than the world record. Check the numbers and send it again, or /cancel.`);
+  const p = await loadPlayer(env, id);
+  if (!feature(p, "run")) return send(env, id, "Run tracking is off for you right now.", { reply_markup: keyboard([[HOME]]) });
+  const b = calc(p);
+  const best = Math.max(0, ...p.runs.map((x) => x.km));
+  const runs = [...p.runs, { date: today(), km: Math.round(r.km * 100) / 100, min: Math.round(r.min * 10) / 10 }].slice(-1000);
+  await env.GYM.put(`${id}:runs`, JSON.stringify(runs));
+  await env.GYM.delete(`${id}:awaiting`);
+  const a = calc({ ...p, runs });
+  const pace = r.km ? r.min / r.km : 0;
+  const month = runs.filter((x) => x.date.startsWith(today().slice(0, 7))).reduce((n, x) => n + x.km, 0);
+  await send(env, id, `Saved: ${runText(runs[runs.length - 1])}${pace ? `, ${Math.floor(pace)}:${String(Math.round((pace % 1) * 60) % 60).padStart(2, "0")} per km` : ""}.${r.km > best && best ? "\n<b>Your longest run so far!</b>" : ""}\n${gainText(b, a)}${month ? `\nThis month: ${Math.round(month * 10) / 10} km.` : ""}`, { reply_markup: keyboard([[["💎 My status", "z_status"], ["Undo", "z_rundel"]], [HOME]]) });
+  await afterXP(env, id, { runs });
+}
+
+
+// ---------- shop, crystal types and colours, own reward ----------
+
+async function shop(env, id, msgId, a, p, c) {
+  const [cmd, x, y] = a.split("_");
+  const back = keyboard([[["🛒 Shop", "z_shop"], HOME]]);
+  const edit = (text, kb) => tg(env, "editMessageText", { chat_id: id, message_id: msgId, text, parse_mode: "HTML", reply_markup: kb });
+  const spend = async (n) => { p.game.spent = (p.game.spent || 0) + n; await saveGame(env, id, p.game); };
+  const poor = (n) => { const k = Math.ceil((n - c.coins) / 100); return send(env, id, `You need ${num(n - c.coins)} more coins. That's ${plural(k, "workout")}.`, { reply_markup: back }); };
+  const isShop = !/^(mix|see|type|wear|col|types)$/.test(cmd);
+  if (isShop && !feature(p, "shop")) return send(env, id, "The shop is closed for you right now.", { reply_markup: keyboard([[HOME]]) });
+
+  if (cmd === "shop") {
+    const g = p.game.reward;
+    return send(env, id, `<b>Shop</b>\nYou have <b>${num(c.coins)} coins</b>.\n\n💎 Crystal colours: from 1,500\n🛡️ Streak shield: ${PRICE.shield}. Covers one empty week, one a month\n🔄 Another quest: ${PRICE.swap}\n⚡ Send a friend a challenge: ${hasMaker(p, c) ? "free for you" : PRICE.challenge}\n🎯 ${g ? `${esc(g.name)}: ${num(Math.min(c.coins, g.price))} of ${num(g.price)}` : "My own reward: you choose what it is"}\n\nA workout or run pays 100, a challenge pays 50. XP and levels are never for sale.`, {
+      reply_markup: keyboard([[["💎 Colours", "z_cols"], ["✨ Mix a look", "z_mix"]], [["🛡️ Streak shield", "z_shield"], ["⚡ Send a challenge", "z_send"]], [["🎯 My own reward", "z_goal"]], [HOME]]),
+    });
+  }
+
+  if (cmd === "cols") {
+    const keys = Object.keys(COLOURS), rows = [];
+    for (let i = 0; i < keys.length; i += 3) rows.push(keys.slice(i, i + 3).map((k) => [`${owns(p, k) ? "✓ " : ""}${COLOURS[k].n}`, `z_col_${k}`]));
+    rows.push([["💎 Types", "z_types"], ["🛒 Shop", "z_shop"]], [HOME]);
+    const text = `<b>Colours</b>\nYou have ${num(c.coins)} coins. Tap one to try it on your crystal.\n\n1,500: ${keys.filter((k) => COLOURS[k].p === 1500).map((k) => COLOURS[k].n).join(", ")}\n3,000: Sunset, Aurora\n5,000 and level 10: Night, Diamond`;
+    return sendCard(env, id, coloursCard(p, c), 1205, text, keyboard(rows));
+  }
+  if (cmd === "types") {
+    const text = `<b>Crystal types</b>\n${Object.keys(TYPES).map((t) => `${typeOpen(p, c, t) ? "✅" : "▫️"} ${TYPES[t].n}: level ${TYPES[t].lv}`).join("\n")}`;
+    const open = Object.keys(TYPES).filter((t) => typeOpen(p, c, t)), rows = [];
+    for (let i = 0; i < open.length; i += 3) rows.push(open.slice(i, i + 3).map((t) => [`Wear ${TYPES[t].n}`, `z_type_${t}`]));
+    rows.push([["✨ Mix a look", "z_mix"], ["🎨 Colours", "z_cols"]], [HOME]);
+    return sendCard(env, id, typesCard(p, c), 1150, text, keyboard(rows));
+  }
+
+  // Mix a look: pick with arrows (text only, so it is quick), then draw it once.
+  if (cmd === "mix" || cmd === "col") {
+    const me = look(p, c);
+    const kind = cmd === "mix" && TYPES[x] ? x : me.kind, col = cmd === "col" && COLOURS[x] ? x : COLOURS[y] ? y : me.col;
+    if (cmd === "col") return shop(env, id, msgId, `see_${kind}_${col}`, p, c);
+    const T = Object.keys(TYPES), C = Object.keys(COLOURS);
+    const go = (L, v, d) => L[(L.indexOf(v) + d + L.length) % L.length];
+    const need = [!typeOpen(p, c, kind) && `${TYPES[kind].n} opens at level ${TYPES[kind].lv}`, !owns(p, col) && `${COLOURS[col].n} costs ${num(COLOURS[col].p)} coins`].filter(Boolean);
+    const text = `<b>${COLOURS[col].n} ${TYPES[kind].n}</b>\n${need.length ? need.join("\n") : "You can wear this now."}`;
+    const kb = keyboard([
+      [["⬅️", `z_mix_${go(T, kind, -1)}_${col}`], [`Type: ${TYPES[kind].n}`, "z_types"], ["➡️", `z_mix_${go(T, kind, 1)}_${col}`]],
+      [["⬅️", `z_mix_${kind}_${go(C, col, -1)}`], [`Colour: ${COLOURS[col].n}`, "z_cols"], ["➡️", `z_mix_${kind}_${go(C, col, 1)}`]],
+      [["👀 See it on me", `z_see_${kind}_${col}`]], [HOME],
+    ]);
+    return x ? edit(text, kb) : send(env, id, text, { reply_markup: kb });
+  }
+  if (cmd === "see" && TYPES[x] && COLOURS[y]) {
+    const can = typeOpen(p, c, x), have = owns(p, y), lv = colourLevel(p, c, y);
+    const rows = [];
+    if (can && have) rows.push([["✨ Wear it", `z_wear_${x}_${y}`]]);
+    else if (!have && feature(p, "shop")) rows.push([[`💎 Buy ${COLOURS[y].n} for ${num(COLOURS[y].p)}`, `z_buy_${x}_${y}`]]);
+    rows.push([["Mix a look", `z_mix`], ["🎨 Colours", "z_cols"]], [HOME]);
+    const text = `<b>${COLOURS[y].n} ${TYPES[x].n}</b> with your stats.\n${[!can && `${TYPES[x].n} opens at level ${TYPES[x].lv}. You're at ${c.level}.`, !have && `${COLOURS[y].n}: ${num(COLOURS[y].p)} coins. You have ${num(c.coins)}.`, !have && !lv && `It also needs level ${COLOURS[y].lv}.`].filter(Boolean).join("\n") || "You can wear it now."}`;
+    return sendCard(env, id, tryCard(p, c, x, y), 1130, text, keyboard(rows));
+  }
+  if (cmd === "buy" && COLOURS[y]) {
+    if (owns(p, y)) return send(env, id, `${COLOURS[y].n} is already yours.`, { reply_markup: keyboard([[["✨ Wear it", `z_wear_${x}_${y}`], HOME]]) });
+    if (!colourLevel(p, c, y)) return send(env, id, `${COLOURS[y].n} opens at level ${COLOURS[y].lv}. You're at level ${c.level}.`, { reply_markup: back });
+    if (c.coins < COLOURS[y].p) return poor(COLOURS[y].p);
+    p.game.colours = [...(p.game.colours || []), y];
+    p.game.colour = y;
+    if (TYPES[x] && typeOpen(p, c, x)) p.game.type = x;
+    await spend(COLOURS[y].p);
+    return send(env, id, `<b>${COLOURS[y].n} is yours</b>, and you're wearing it.\n${num(c.coins - COLOURS[y].p)} coins left.`, { reply_markup: keyboard([[["💎 My status", "z_status"], HOME]]) });
+  }
+  if (cmd === "wear" || cmd === "type") {
+    if (!TYPES[x] || !typeOpen(p, c, x)) return send(env, id, `That type opens at level ${TYPES[x]?.lv || "?"}.`, { reply_markup: back });
+    if (cmd === "wear" && !owns(p, y)) return send(env, id, "You don't have that colour yet.", { reply_markup: back });
+    p.game.type = x;
+    if (cmd === "wear") p.game.colour = y;
+    await saveGame(env, id, p.game);
+    return send(env, id, `You're wearing <b>${COLOURS[look(p, c).col].n} ${TYPES[x].n}</b> now.`, { reply_markup: keyboard([[["💎 My status", "z_status"], HOME]]) });
+  }
+
+  if (cmd === "shield") {
+    const month = today().slice(0, 7);
+    if (p.game.shieldBought === month) return send(env, id, `You already bought a shield this month. You have ${plural(shields(p, c), "shield")}.`, { reply_markup: back });
+    return send(env, id, `<b>Streak shield, ${PRICE.shield} coins</b>\nIt covers one empty week, so your weekly streak survives. You have ${plural(shields(p, c), "shield")} and ${num(c.coins)} coins.`, { reply_markup: keyboard([[[`🛡️ Buy for ${PRICE.shield}`, "z_bshield"]], [["🛒 Shop", "z_shop"], HOME]]) });
+  }
+  if (cmd === "bshield") {
+    const month = today().slice(0, 7);
+    if (p.game.shieldBought === month) return send(env, id, "One shield a month. You have this month's already.", { reply_markup: back });
+    if (c.coins < PRICE.shield) return poor(PRICE.shield);
+    p.game.shieldBought = month;
+    p.game.shields = (p.game.shields || 0) + 1;
+    await spend(PRICE.shield);
+    return send(env, id, `Shield bought. You have ${plural(shields(p, c), "shield")} now.`, { reply_markup: back });
+  }
+
+  // A real reward the person picks and buys for themselves.
+  if (cmd === "goal") {
+    const g = p.game.reward;
+    if (!g) return send(env, id, "<b>My own reward</b>\nPick something real you want, like new gloves or a massage, and a price in coins. When you have enough coins, you go and buy it for yourself.", { reply_markup: keyboard([[["🎯 Choose my reward", "z_gset"]], [["🛒 Shop", "z_shop"], HOME]]) });
+    const ready = c.coins >= g.price;
+    const left = Math.ceil((g.price - c.coins) / 100);
+    return sendCard(env, id, ownCard(g, c), 1010, `<b>${esc(g.name)}</b>: ${num(Math.min(c.coins, g.price))} of ${num(g.price)} coins.\n${ready ? "You did it. Go and buy it, then tap the button." : `About ${plural(left, "workout")} left.`}`, keyboard([...(ready ? [[["🎉 I bought it", "z_gclaim"]]] : []), [["Change reward", "z_gset"], ["🛒 Shop", "z_shop"]], [HOME]]));
+  }
+  if (cmd === "gset") {
+    await env.GYM.put(`${id}:awaiting`, "reward");
+    return send(env, id, "Send the reward and its price in coins, for example <code>New lifting gloves 3000</code>.\nOne workout is 100 coins, so 3,000 is about 30 workouts. Or send /cancel.");
+  }
+  if (cmd === "gclaim") {
+    const g = p.game.reward;
+    if (!g || c.coins < g.price) return send(env, id, "Not enough coins yet.", { reply_markup: back });
+    p.game.rewardsDone = [...(p.game.rewardsDone || []), { ...g, date: today() }];
+    delete p.game.reward;
+    await spend(g.price);
+    return send(env, id, `<b>${esc(g.name)}</b>. You earned it, every coin of it. Enjoy!`, { reply_markup: keyboard([[["🎯 Choose the next one", "z_gset"], HOME]]) });
+  }
+
+  // Send a friend a sudden challenge.
+  if (cmd === "send") {
+    const friends = await getJSON(env, `${id}:friends`, []);
+    if (!friends.length) return send(env, id, "Add a friend first in Friends.", { reply_markup: keyboard([[["👥 Friends", "g_friends"], HOME]]) });
+    const rows = [];
+    for (const f of friends) rows.push([[((await env.GYM.get(`${f}:name`)) || "Friend").slice(0, 40), `z_sendto_${f}`]]);
+    rows.push([["🛒 Shop", "z_shop"], HOME]);
+    return send(env, id, `Who gets a sudden challenge? ${hasMaker(p, c) ? "It's free for you." : `It costs ${PRICE.challenge} coins.`}`, { reply_markup: keyboard(rows) });
+  }
+  if (cmd === "sendto") {
+    const f = parseInt(x, 10), friends = await getJSON(env, `${id}:friends`, []);
+    if (!friends.includes(f)) return send(env, id, "You're not friends with them.", { reply_markup: back });
+    const cost = hasMaker(p, c) ? 0 : PRICE.challenge;
+    if (c.coins < cost) return poor(cost);
+    const o = await loadPlayer(env, f);
+    const busy = await getJSON(env, `${f}:chnow`, null);
+    if (!chalOn(o) || o.game.paused) return send(env, id, `${esc(o.name)} doesn't get sudden challenges. You keep your coins.`, { reply_markup: back });
+    if ((busy && busy.date === today()) || o.chlog.filter((q) => q.date === today()).length > 1) return send(env, id, `${esc(o.name)} already has a challenge today. You keep your coins.`, { reply_markup: back });
+    if (cost) await spend(cost);
+    await sendChallenge(env, o, calc(o), { from: p.name });
+    return send(env, id, `Sent to ${esc(o.name)}.`, { reply_markup: back });
+  }
+  return sendMenu(env, id);
+}
+
+// ---------- sudden challenges ----------
+
+const exerciseOf = (date) => Object.keys(EXERCISES)[hash("ex" + date) % 5];
+const tierOf = (level) => (level < 3 ? 0 : level < 8 ? 1 : level < 15 ? 2 : 3);
+// Same half hour for everyone, 5 days of 7. null = no challenge that day.
+const slotOf = (date) => (hash("day" + date) % 7 < 5 ? 20 + (hash("slot" + date) % 21) : null);
+// Faster than this can't be real. "limit" is the admin's number of seconds (10 to start with).
+const minSeconds = (ex, n, limit) => (EXERCISES[ex].hold ? n - 2 : Math.max(limit, Math.round(n * EXERCISES[ex].sec * (limit / 10))));
+const exText = (x) => `${x.n} ${EXERCISES[x.ex].n}`;
+
+async function sendChallenge(env, p, c, { ex = exerciseOf(today()), n, from = "" } = {}) {
+  const reps = n || EXERCISES[ex].tiers[tierOf(c.level)];
+  const now = { date: today(), ex, n: reps, sent: Date.now(), acc: 0, from, mode: p.game.countMode ? "count" : "" };
+  await env.GYM.put(`${p.id}:chnow`, JSON.stringify(now));
+  return showChallenge(env, p.id, now);
+}
+
+function showChallenge(env, id, now) {
+  const half = EXERCISES[now.ex].hold ? Math.round(now.n / 2) : Math.max(5, Math.round(now.n / 10) * 5);
+  const kb = [[["⚡ Accept", "z_cacc"]], [["Not now", "z_cno"]]];
+  if (half < now.n) kb[1].unshift([`Make it ${half}`, `z_chalf_${half}`]);
+  return sendCard(env, id, challengeCard(now, 0, now.n), 990, `<b>Sudden challenge: ${exText(now)}</b>${now.from ? `\nFrom ${esc(now.from)}` : ""}\n+40 XP for Discipline, +50 coins. If it's a bad time, skip it. You lose nothing.`, keyboard(kb));
+}
+
+async function challenge(env, id, msgId, a, p, c) {
+  let now = await getJSON(env, `${id}:chnow`, null);
+  if (now && now.date !== today()) { await env.GYM.delete(`${id}:chnow`); now = null; }
+  const back = keyboard([[["💎 My status", "z_status"], HOME]]);
+  const clear = () => tg(env, "editMessageReplyMarkup", { chat_id: id, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+  const save = () => env.GYM.put(`${id}:chnow`, JSON.stringify(now));
+
+  if (a === "ch") {
+    if (now) return now.acc ? startedChallenge(env, id, now) : showChallenge(env, id, now);
+    if (!feature(p, "chal")) return send(env, id, "Challenges are off for you right now.", { reply_markup: back });
+    if (p.chlog.some((x) => x.date === today())) return send(env, id, "You had today's challenge already. The next one comes another day.", { reply_markup: back });
+    return sendChallenge(env, p, c);
+  }
+  if (!now) return send(env, id, "That challenge is over. The next one comes at a random time.", { reply_markup: back });
+
+  if (a === "cno") {
+    await clear();
+    await env.GYM.delete(`${id}:chnow`);
+    await logChallenge(env, p, { ...now, ok: false, skip: true });
+    return send(env, id, "No problem. The next one comes another day.", { reply_markup: keyboard([[HOME]]) });
+  }
+  if (a.startsWith("chalf_")) { const n = +a.slice(6); if (n >= 5 && n < now.n) now.n = n; a = "cacc"; }
+  if (a === "cacc" || a === "credo") {
+    now.acc = Date.now(); now.tap = now.acc; now.done = 0;
+    if (a === "credo") now.mode = "count";
+    await clear();
+    await save();
+    return startedChallenge(env, id, now);
+  }
+  if (!now.acc) return showChallenge(env, id, now);
+
+  const limit = +(await env.GYM.get("admin:limit")) || 10;
+  const sec = Math.round((Date.now() - now.acc) / 1000);
+
+  if (a === "cfive") {
+    // Counting: each 5 needs a few seconds.
+    if (Date.now() - now.tap < 5 * EXERCISES[now.ex].sec * 1000) return send(env, id, "That was very quick. Finish the 5 first, then tap.");
+    now.tap = Date.now(); now.done = (now.done || 0) + 5;
+    if (now.done < now.n) {
+      await save();
+      return tg(env, "editMessageText", { chat_id: id, message_id: msgId, text: countText(now), parse_mode: "HTML", reply_markup: countKeyboard(now) });
+    }
+    return winChallenge(env, p, now, sec, msgId);
+  }
+  if (a === "cdone") {
+    if (EXERCISES[now.ex].hold && sec < now.n - 2) {
+      const left = now.n - sec;
+      if (sec < limit) await logFast(env, p, now, sec);
+      return send(env, id, `Only ${sec} seconds so far. Hold on for ${left} more, then tap Done.`, { reply_markup: keyboard([[["✅ Done", "z_cdone"], ["Stop here", "z_cno"]]]) });
+    }
+    if (sec < minSeconds(now.ex, now.n, limit)) {
+      await clear();
+      now.sec = sec;
+      await save();
+      await logFast(env, p, now, sec);
+      return send(env, id, `<b>${exText(now)} in ${plural(sec, "second")}?</b>\nThat's faster than anyone can do them. What happened?`, { reply_markup: keyboard([[["💪 Not yet, let's do them now", "z_credo"]], [["I did them first", "z_cfirst"], ["Skip this one", "z_cno"]]]) });
+    }
+    return winChallenge(env, p, now, sec, msgId);
+  }
+  if (a === "cfirst") {
+    await clear();
+    const month = addDays(today(), -30);
+    const before = p.chlog.filter((x) => x.fast && x.date >= month && x.date !== today()).length;
+    if (before < 2) return winChallenge(env, p, now, now.sec || sec, msgId);
+    await env.GYM.delete(`${id}:chnow`);
+    await logChallenge(env, p, { ...now, ok: false, wait: true, fast: true, sec: now.sec || sec });
+    return send(env, id, "Okay. This happened a few times, so Perfecto will take a look before you get the XP and coins.", { reply_markup: keyboard([[HOME]]) });
+  }
+  return sendMenu(env, id);
+}
+
+const countText = (now) => `<b>${now.done || 0} of ${now.n}</b> ${EXERCISES[now.ex].n}\n${"🟩".repeat((now.done || 0) / 5)}${"⬜".repeat(Math.ceil((now.n - (now.done || 0)) / 5))}\nPut the phone on the floor and tap after every 5.`;
+const countKeyboard = (now) => keyboard([[["➕ 5 more done", "z_cfive"]], [["Stop here", "z_cno"]]]);
+
+function startedChallenge(env, id, now) {
+  if (now.mode === "count" && !EXERCISES[now.ex].hold) return send(env, id, countText(now), { reply_markup: countKeyboard(now) });
+  return send(env, id, `Go! <b>${exText(now)}</b>.\nTap Done when you finish.`, { reply_markup: keyboard([[["✅ Done", "z_cdone"]], [["Stop here", "z_cno"]]]) });
+}
+
+async function logChallenge(env, p, x) {
+  const e = { date: x.date, ex: x.ex, n: x.n, sec: x.sec || 0, ok: !!x.ok };
+  for (const k of ["fast", "wait", "skip", "from"]) if (x[k]) e[k] = x[k];
+  // A "waiting for Perfecto" answer replaces the fast one from the same day.
+  p.chlog = [...p.chlog.filter((q) => !(x.wait && q.date === x.date && q.fast)), e].slice(-300);
+  await env.GYM.put(`${p.id}:chlog`, JSON.stringify(p.chlog));
+}
+// Remember a too-fast answer straight away, also if the person then does it properly.
+async function logFast(env, p, now, sec) {
+  if (p.chlog.some((q) => q.date === now.date && q.fast)) return;
+  p.chlog = [...p.chlog, { date: now.date, ex: now.ex, n: now.n, sec, ok: false, fast: true }].slice(-300);
+  await env.GYM.put(`${p.id}:chlog`, JSON.stringify(p.chlog));
+}
+
+async function winChallenge(env, p, now, sec, msgId) {
+  const b = calc(p);
+  await env.GYM.delete(`${p.id}:chnow`);
+  await tg(env, "editMessageReplyMarkup", { chat_id: p.id, message_id: msgId, reply_markup: { inline_keyboard: [] } });
+  await logChallenge(env, p, { ...now, sec, ok: true, fast: false });
+  const a = calc(p);
+  await send(env, p.id, `<b>${exText(now)}, done!</b>\n${gainText(b, a)}\nDiscipline ${a.stats.Discipline}${a.stats.Discipline > b.stats.Discipline ? ` (+${a.stats.Discipline - b.stats.Discipline})` : ""}`, { reply_markup: keyboard([[["💎 My status", "z_status"], HOME]]) });
+  await afterXP(env, p.id, { chlog: p.chlog });
+}
+
+// Every 30 minutes from the cron: is this today's moment?
+async function suddenRound(env, chats, t) {
+  const date = today();
+  if (slotOf(date) !== t.getUTCHours() * 2 + (t.getUTCMinutes() >= 30 ? 1 : 0)) return;
+  if ((await env.GYM.get("lastround")) === date) return;
+  await env.GYM.put("lastround", date);
+  for (const id of chats) {
+    try {
+      const p = await loadPlayer(env, id);
+      if (p.isNew || p.game.paused || !chalOn(p) || p.chlog.some((x) => x.date === date)) continue;
+      const busy = await getJSON(env, `${id}:chnow`, null);
+      if (busy && busy.date === date) continue;
+      await sendChallenge(env, p, calc(p));
+    } catch (e) { console.log("sudden", id, e && e.stack); }
+  }
+}
+
+// ---------- text answers for the new features ----------
+
+async function gameAnswer(env, id, what, msg) {
+  const text = (msg.text || "").trim();
+  if (what.startsWith("adm:")) return adminAnswer(env, id, what.slice(4), text);
+  if (!text) return send(env, id, "Send it as text, or /cancel.");
+  if (what === "run") return logRun(env, id, parseRun(text));
+  if (what === "reward") {
+    const m = text.match(/^(.{2,60}?)[\s,:]+(\d[\d ,.]*)$/);
+    const price = m ? parseInt(m[2].replace(/\D/g, ""), 10) : 0;
+    if (!m || price < 100 || price > 100000) return send(env, id, "Send the name and then the price, for example <code>New lifting gloves 3000</code>. The price goes from 100 to 100,000.");
+    const p = await loadPlayer(env, id);
+    p.game.reward = { name: m[1].trim().slice(0, 40), price };
+    await saveGame(env, id, p.game);
+    await env.GYM.delete(`${id}:awaiting`);
+    return shop(env, id, 0, "goal", p, calc(p));
+  }
+  if (what === "question") {
+    await env.GYM.delete(`${id}:awaiting`);
+    const owner = await ownerId(env), name = (await env.GYM.get(`${id}:name`)) || "Someone";
+    if (owner) await send(env, owner, `<b>Question from ${esc(name)}</b>\n${esc(text.slice(0, 1000))}`, { reply_markup: keyboard([[["💬 Answer", `y_write_${id}`]]]) });
+    return send(env, id, "Sent. You'll get the answer here.", { reply_markup: keyboard([[HOME]]) });
+  }
+}
+
+
+// ---------- admin panel (only the owner's Telegram account) ----------
+
+async function ownerId(env) {
+  if (env.ADMIN_ID) return parseInt(env.ADMIN_ID, 10);
+  return JSON.parse((await env.GYM.get("chats")) || "[]")[0] || 0;
+}
+const isAdmin = async (env, id) => (await ownerId(env)) === id;
+
+async function adminLog(env, text) {
+  const log = await getJSON(env, "admin:log", []);
+  log.push({ t: new Date(Date.now() + 5 * 3600 * 1000).toISOString().slice(0, 16).replace("T", " "), x: text });
+  await env.GYM.put("admin:log", JSON.stringify(log.slice(-200)));
+}
+
+// Everyone, with the groups they belong to.
+async function roster(env) {
+  const chats = JSON.parse((await env.GYM.get("chats")) || "[]");
+  const from7 = addDays(today(), -6), from30 = addDays(today(), -29);
+  return Promise.all(chats.map(async (id) => {
+    const p = await loadPlayer(env, id), c = calc(p);
+    const last = c.active[c.active.length - 1] || "";
+    const n7 = c.active.filter((d) => d >= from7).length;
+    const fast = p.chlog.filter((x) => x.fast && x.date >= from30);
+    return { p, c, id, name: p.name, last, n7, fast, active: n7 > 0, grind: n7 >= 4, stopped: !!last && n7 === 0, never: !last && !p.prev, wait: p.chlog.some((x) => x.wait) };
+  }));
+}
+const GROUPS = {
+  all: ["Everyone", () => true], active: ["Active", (r) => r.active], grind: ["Grinding", (r) => r.grind],
+  stopped: ["Stopped", (r) => r.stopped], fast: ["Too fast", (r) => r.fast.length > 0],
+};
+
+// A lift that is far above the person's own best is probably a typing mistake.
+function oddLifts(p) {
+  const best = p.seeded ? { bench: HISTORY.prs.bench.kg } : {}, out = [];
+  p.lifts.forEach((l, i) => {
+    const b = best[l.name];
+    if (l.date >= addDays(today(), -14) && (l.kg > 300 || (b && l.kg > b * 1.6 && l.kg - b > 30))) out.push({ ...l, i });
+    else if (!b || l.kg > b) best[l.name] = l.kg;
+  });
+  return out;
+}
+
+const agoWord = (d) => { if (!d) return "never"; const n = daysBetween(d, today()); return n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`; };
+const ADMIN_HOME = ["🛠 Admin", "y_home"];
+
+async function admin(env, id, msgId, data) {
+  if (!(await isAdmin(env, id))) return sendMenu(env, id);
+  const [cmd, x, y] = data.slice(2).split("_");
+  const kbHome = keyboard([[ADMIN_HOME, HOME]]);
+  const edit = (text, kb) => tg(env, "editMessageText", { chat_id: id, message_id: msgId, text, parse_mode: "HTML", reply_markup: kb });
+  const uid = parseInt(x, 10);
+
+  if (cmd === "home") {
+    const R = await roster(env);
+    const n = (g) => R.filter(GROUPS[g][1]).length;
+    const odd = R.filter((r) => oddLifts(r.p).length), wait = R.filter((r) => r.wait), fresh = R.filter((r) => r.p.isNew);
+    const w = monday(today()), dow = daysBetween(w, today());
+    const count = (a, b) => R.reduce((s, r) => s + r.c.active.filter((d) => d >= a && d <= b).length, 0);
+    const wk = count(w, today()), pw = count(addDays(w, -7), addDays(w, dow - 7));
+    const needs = [
+      wait.length && [`${plural(wait.length, "answer")} to check`, wait.map((r) => r.name).join(", "), "✅ Check answers", "y_fast"],
+      n("fast") && [`${n("fast") === 1 ? "1 person answers" : `${n("fast")} people answer`} too fast`, R.filter(GROUPS.fast[1]).map((r) => r.name).join(", "), null],
+      n("stopped") && [`${n("stopped") === 1 ? "1 person" : `${n("stopped")} people`} stopped training`, "No workout for 7 days or more", `🎁 Bring back ${n("stopped")}`, "y_back"],
+      odd.length && [`${plural(odd.length, "lift")} to check`, `${odd.map((r) => r.name).join(", ")}: maybe a typing mistake`, "🔍 Check lifts", "y_odd"],
+      fresh.length && [`${fresh.length === 1 ? "1 person hasn't" : `${fresh.length} people haven't`} seen the new version`, "Tell them their progress is safe", "📣 Tell them", "y_ann"],
+    ].filter(Boolean);
+    const rows = needs.filter((q) => q[2]).map((q) => [[q[2], q[3]]]);
+    rows.push([[`👥 All ${R.length}`, "y_list_all"], [`🟢 Active ${n("active")}`, "y_list_active"]], [[`🔥 Grinding ${n("grind")}`, "y_list_grind"], [`⏱ Too fast ${n("fast")}`, "y_fast"]],
+      [["⚡ Send a challenge", "y_ch"], ["📣 Message everyone", "y_msg"]], [["🎁 Gift to a group", "y_gg"], ["📜 What I changed", "y_log"]], [HOME]);
+    const text = `<b>Admin</b>\nTotal ${R.length}. Active ${n("active")}. Grinding ${n("grind")}. Too fast ${n("fast")}.\n${plural(wk, "workout")} this week, ${pw} by this day last week.${needs.length ? `\n\n<b>Needs you</b>\n${needs.map((q) => `${esc(q[0])}`).join("\n")}` : ""}`;
+    const card = adminCard(R, { total: R.length, active: n("active"), grind: n("grind"), fast: n("fast"), wk, pw, needs });
+    return sendCard(env, id, card.html, card.h, text, keyboard(rows));
+  }
+
+  if (cmd === "list") {
+    const [title, test] = GROUPS[x] || GROUPS.all;
+    const R = (await roster(env)).filter(test).sort((a, b) => b.n7 - a.n7 || b.c.total - a.c.total);
+    const page = parseInt(y || "0", 10), part = R.slice(page * 20, page * 20 + 20);
+    const rows = part.map((r) => [[`${r.name}: level ${r.c.level}, ${r.active ? `${r.n7} in 7 days` : `last ${agoWord(r.last)}`}`.slice(0, 60), `y_u_${r.id}`]]);
+    if (R.length > page * 20 + 20) rows.push([["Next 20", `y_list_${x}_${page + 1}`]]);
+    if (R.length) rows.push([[`🎁 Gift to all ${R.length}`, `y_gift_${x}`]]);
+    rows.push([ADMIN_HOME]);
+    const rule = { all: "Everyone who joined.", active: "Trained in the last 7 days.", grind: "4 or more training days in the last 7 days.", stopped: "Trained before, but not in the last 7 days.", fast: "Answered a challenge too fast in the last 30 days." }[x] || "";
+    return send(env, id, `<b>${title}: ${R.length}</b>\n${rule}${R.length ? "\nTap a person." : ""}`, { reply_markup: keyboard(rows) });
+  }
+
+  if (cmd === "u") {
+    const R = (await roster(env)).find((r) => r.id === uid);
+    if (!R) return send(env, id, "I can't find that person.", { reply_markup: kbHome });
+    const me = uid === id;
+    const kb = [[["🎁 Give a gift", `y_gift_${uid}`], ["🎛 Functions", `y_fn_${uid}`]], [["💬 Write", `y_write_${uid}`], ["✏️ Fix a log", `y_fix_${uid}`]], [[`🔢 Counting: ${R.p.game.countMode ? "on" : "off"}`, `y_count_${uid}`], [R.p.game.paused ? "▶️ Unpause" : "⏸ Pause account", `y_pause_${uid}`]], [["👥 Members", "y_list_all"], ADMIN_HOME]];
+    if (me) kb.splice(1, 2);
+    const ok = R.p.chlog.filter((q) => q.ok).length;
+    const text = `<b>${esc(R.name)}</b>${R.p.game.paused ? " (paused)" : ""}\nLevel ${R.c.level}, ${num(R.c.coins)} coins, Discipline ${R.c.stats.Discipline}.\nLast training: ${agoWord(R.last)}. ${plural(R.n7, "day")} in the last 7.\nChallenges done: ${ok}. Too fast in 30 days: ${R.fast.length}.${R.p.s.challenges === false ? "\nTurned sudden challenges off." : ""}`;
+    return sendCard(env, id, memberCard(R), 870, text, keyboard(kb));
+  }
+
+  if (cmd === "fast") {
+    const R = (await roster(env)).filter((r) => r.fast.length || r.wait).sort((a, b) => b.fast.length - a.fast.length);
+    const limit = +(await env.GYM.get("admin:limit")) || 10;
+    const rows = [];
+    for (const r of R.slice(0, 12)) {
+      const w = r.p.chlog.find((q) => q.wait);
+      rows.push([[r.name.slice(0, 30), `y_u_${r.id}`], w ? ["✅ Trust", `y_trust_${r.id}`] : [`🔢 Counting ${r.p.game.countMode ? "on" : "off"}`, `y_count_${r.id}`]]);
+    }
+    rows.push([[`⏱ Limit: ${limit} seconds`, "y_limit"]], [ADMIN_HOME]);
+    const line = (r) => { const q = r.fast[r.fast.length - 1]; const n = r.fast.length; return `<b>${esc(r.name)}</b>: ${exText(q)} in ${q.sec} sec. ${n === 1 ? "First time. Maybe they did them before tapping." : n < 4 ? `${n} times in 30 days. Keep an eye on it.` : `${n} times in 30 days. Probably not doing them.`}`; };
+    const text = R.length ? `<b>Too fast: ${R.length}</b>\n${R.slice(0, 12).filter((r) => r.fast.length).map(line).join("\n")}\n\nWith counting on, the person taps after every 5, so it's hard to fake.` : `<b>Nobody answered too fast</b>\nI check every challenge. For 20 push-ups the limit is ${limit} seconds, and longer challenges get more.`;
+    return send(env, id, text, { reply_markup: keyboard(rows) });
+  }
+  if (cmd === "limit") {
+    const L = [5, 10, 15, 20], now = +(await env.GYM.get("admin:limit")) || 10;
+    await env.GYM.put("admin:limit", String(L[(L.indexOf(now) + 1) % L.length]));
+    return admin(env, id, msgId, "y_fast");
+  }
+  if (cmd === "count" || cmd === "pause") {
+    const p = await loadPlayer(env, uid);
+    if (p.isNew) await ensureGame(env, uid);
+    const g = p.isNew ? await getJSON(env, `${uid}:game`, {}) : p.game;
+    const key = cmd === "count" ? "countMode" : "paused";
+    if (cmd === "pause" && uid === id) return send(env, id, "That's you.", { reply_markup: kbHome });
+    g[key] = !g[key];
+    await saveGame(env, uid, g);
+    await adminLog(env, `${p.name}: ${cmd === "count" ? "counting" : "pause"} ${g[key] ? "on" : "off"}`);
+    return send(env, id, cmd === "count" ? `Counting is ${g[key] ? "on" : "off"} for ${esc(p.name)}.` : g[key] ? `${esc(p.name)} is paused. The bot won't message them or take new logs. Their progress is kept.` : `${esc(p.name)} is back.`, { reply_markup: keyboard([[["Back", `y_u_${uid}`], ADMIN_HOME]]) });
+  }
+  if (cmd === "trust") {
+    const p = await loadPlayer(env, uid);
+    const q = [...p.chlog].reverse().find((e) => e.wait);
+    if (!q) return send(env, id, "Nothing is waiting for them.", { reply_markup: kbHome });
+    delete q.wait; q.ok = true;
+    await env.GYM.put(`${uid}:chlog`, JSON.stringify(p.chlog));
+    await adminLog(env, `${p.name}: trusted ${exText(q)}`);
+    await send(env, uid, `Perfecto checked your challenge. <b>${exText(q)}</b> counts: +40 XP and +50 coins.`);
+    await afterXP(env, uid, { chlog: p.chlog });
+    return send(env, id, `Done. ${esc(p.name)} got the XP and coins.`, { reply_markup: keyboard([[["⏱ Too fast", "y_fast"], ADMIN_HOME]]) });
+  }
+
+  if (cmd === "odd") {
+    const R = (await roster(env)).filter((r) => oddLifts(r.p).length), rows = [], lines = [];
+    for (const r of R.slice(0, 10)) for (const l of oddLifts(r.p).slice(0, 3)) {
+      lines.push(`<b>${esc(r.name)}</b>: ${esc(l.name)} ${l.kg} kg x ${l.reps}, ${prettyDate(l.date)}`);
+      rows.push([[`Remove ${r.name}: ${l.name} ${l.kg}`.slice(0, 55), `y_rmlift_${r.id}_${l.i}`]]);
+    }
+    rows.push([ADMIN_HOME]);
+    return send(env, id, lines.length ? `<b>These lifts look like typing mistakes</b>\n${lines.join("\n")}\n\nAsk the person if you're not sure.` : "No odd lifts.", { reply_markup: keyboard(rows) });
+  }
+  if (cmd === "rmlift") {
+    const p = await loadPlayer(env, uid), l = p.lifts[+y];
+    if (!l || !oddLifts(p).some((o) => o.i === +y)) return send(env, id, "That lift changed. Open the list again.", { reply_markup: keyboard([[["🔍 Check lifts", "y_odd"], ADMIN_HOME]]) });
+    p.lifts.splice(+y, 1);
+    await env.GYM.put(`${uid}:lifts`, JSON.stringify(p.lifts));
+    await env.GYM.put(`${uid}:prs`, JSON.stringify(bestLifts(p.lifts, p.seeded ? HISTORY.prs : {})));
+    await env.GYM.put("admin:undo", JSON.stringify({ id: uid, lift: l, at: +y }));
+    await adminLog(env, `${p.name}: removed ${l.name} ${l.kg} kg x ${l.reps}`);
+    if (uid !== id) await send(env, uid, `Perfecto removed <b>${esc(l.name)} ${l.kg} kg x ${l.reps}</b> because it looked like a typing mistake. If it was right, tell him in More > Ask a question.`);
+    return send(env, id, "Removed.", { reply_markup: keyboard([[["↩️ Undo", "y_undo"], ADMIN_HOME]]) });
+  }
+  if (cmd === "fix") {
+    const p = await loadPlayer(env, uid);
+    const days = Object.keys(p.days).sort().reverse().slice(0, 8), rows = [];
+    for (let i = 0; i < days.length; i += 2) rows.push(days.slice(i, i + 2).map((d) => [`Remove ${prettyDate(d)}${dayInfo(p.days[d]).type === "rest" ? " (rest)" : ""}`, `y_rmday_${uid}_${d}`]));
+    rows.push([["Back", `y_u_${uid}`], ADMIN_HOME]);
+    return send(env, id, days.length ? `Which day of ${esc(p.name)} is wrong? They get a message about it, and you can undo it.` : `${esc(p.name)} has no days logged.`, { reply_markup: keyboard(rows) });
+  }
+  if (cmd === "rmday") {
+    const p = await loadPlayer(env, uid);
+    if (!p.days[y]) return send(env, id, "That day isn't logged.", { reply_markup: kbHome });
+    await env.GYM.put("admin:undo", JSON.stringify({ id: uid, date: y, info: p.days[y] }));
+    delete p.days[y];
+    await env.GYM.put(`${uid}:days`, JSON.stringify(p.days));
+    await adminLog(env, `${p.name}: removed day ${y}`);
+    if (uid !== id) await send(env, uid, `Perfecto removed your workout from <b>${prettyDate(y)}</b>. If that's a mistake, tell him in More > Ask a question.`);
+    return send(env, id, `Removed ${prettyDate(y)} for ${esc(p.name)}.`, { reply_markup: keyboard([[["↩️ Undo", "y_undo"], ["Back", `y_u_${uid}`]], [ADMIN_HOME]]) });
+  }
+  if (cmd === "undo") {
+    const u = await getJSON(env, "admin:undo", null);
+    if (!u) return send(env, id, "Nothing to undo.", { reply_markup: kbHome });
+    const p = await loadPlayer(env, u.id);
+    if (u.lift) {
+      p.lifts.splice(u.at, 0, u.lift);
+      await env.GYM.put(`${u.id}:lifts`, JSON.stringify(p.lifts));
+      await env.GYM.put(`${u.id}:prs`, JSON.stringify(bestLifts(p.lifts, p.seeded ? HISTORY.prs : {})));
+    } else if (!p.days[u.date]) { p.days[u.date] = u.info; await env.GYM.put(`${u.id}:days`, JSON.stringify(p.days)); }
+    await env.GYM.delete("admin:undo");
+    await adminLog(env, `${p.name}: undid the last removal`);
+    if (u.id !== id) await send(env, u.id, "Perfecto put it back. Nothing changed for you.");
+    return send(env, id, "It's back.", { reply_markup: kbHome });
+  }
+
+  // ----- gifts -----
+  if (cmd === "gg") {
+    const R = await roster(env);
+    const rows = ["all", "active", "grind", "stopped"].map((g) => [[`${GROUPS[g][0]}: ${R.filter(GROUPS[g][1]).length}`, `y_gift_${g}`]]);
+    rows.push([ADMIN_HOME]);
+    return send(env, id, "Who gets the gift?", { reply_markup: keyboard(rows) });
+  }
+  if (cmd === "gift") {
+    await env.GYM.put("admin:gift", JSON.stringify({ to: x }));
+    return send(env, id, `<b>What do you want to give ${esc(await giftWho(env, x))}?</b>\nGifts skip the price and the level needed.`, {
+      reply_markup: keyboard([[["🪙 Coins", "y_gk_coins"], ["💎 Crystal colour", "y_gk_col"]], [["🔷 Crystal type", "y_gk_type"], ["🛡 Streak shield", "y_gv_shield_1"]], [["✨ Double XP", "y_gk_boost"], ["🌟 Gold core", "y_gv_core_1"]], [["🏷 Special title", "y_gk_title"]], [ADMIN_HOME]]),
+    });
+  }
+  if (cmd === "gk") {
+    const grid = (items) => { const r = []; for (let i = 0; i < items.length; i += 3) r.push(items.slice(i, i + 3)); r.push([ADMIN_HOME]); return keyboard(r); };
+    if (x === "coins") return send(env, id, "How many coins?", { reply_markup: grid([...[100, 500, 1500, 3000, 5000].map((n) => [num(n), `y_gv_coins_${n}`]), ["Another number", "y_gk_amount"]]) });
+    if (x === "col") return send(env, id, "Which colour?", { reply_markup: grid(Object.keys(COLOURS).filter((k) => k !== "emerald").map((k) => [COLOURS[k].n, `y_gv_col_${k}`])) });
+    if (x === "type") return send(env, id, "Which type?", { reply_markup: grid(Object.keys(TYPES).filter((k) => k !== "rough").map((k) => [TYPES[k].n, `y_gv_type_${k}`])) });
+    if (x === "boost") return send(env, id, "Double XP for how long, starting today?", { reply_markup: grid([1, 3, 7, 14, 30].map((n) => [plural(n, "day"), `y_gv_boost_${n}`])) });
+    await env.GYM.put(`${id}:awaiting`, x === "title" ? "adm:title" : "adm:amount");
+    return send(env, id, x === "title" ? "Send the title, for example <code>Leg Day Boss</code>. It shows on their status. Or /cancel." : "Send the number of coins, from 1 to 100,000. Or /cancel.");
+  }
+  if (cmd === "gv") {
+    const g = await getJSON(env, "admin:gift", {});
+    g.k = x; g.v = y;
+    return confirmGift(env, id, g);
+  }
+  if (cmd === "gnote") {
+    await env.GYM.put(`${id}:awaiting`, "adm:note");
+    return send(env, id, "Send the note that goes with the gift. Or /cancel.");
+  }
+  if (cmd === "gsend") {
+    const g = await getJSON(env, "admin:gift", null);
+    if (!g || !g.k) return send(env, id, "That gift was already sent.", { reply_markup: kbHome });
+    await env.GYM.delete("admin:gift");
+    const ids = await giftIds(env, g.to);
+    let n = 0;
+    for (const u of ids) try { await giveGift(env, u, g); n++; } catch (e) { console.log("gift", u, e && e.stack); }
+    await adminLog(env, `gift to ${await giftWho(env, g.to)}: ${giftName(g)}`);
+    return send(env, id, `Sent: <b>${esc(giftName(g))}</b> to ${n === 1 ? esc(await giftWho(env, g.to)) : `${n} people`}.`, { reply_markup: /^\d+$/.test(g.to) ? keyboard([[["Back", `y_u_${g.to}`], ADMIN_HOME]]) : kbHome });
+  }
+  if (cmd === "back") {
+    const n = (await giftIds(env, "stopped")).length;
+    if (!n) return send(env, id, "Nobody stopped. Nice.", { reply_markup: kbHome });
+    return confirmGift(env, id, { to: "stopped", k: "boost", v: "7", note: "We miss you at training. Come back this week!" });
+  }
+
+  // ----- functions -----
+  if (["fn", "ft", "fd", "fr"].includes(cmd)) {
+    await ensureGame(env, uid);
+    const p = await loadPlayer(env, uid), D = DURATIONS;
+    let di = +(await env.GYM.get("admin:dur") ?? 1);
+    let told = "";
+    if (cmd === "fd") { di = (di + 1) % D.length; await env.GYM.put("admin:dur", String(di)); }
+    if (cmd === "fr") { p.game.flags = {}; stopBoost(p.game); await saveGame(env, uid, p.game); await adminLog(env, `${p.name}: functions back to normal`); }
+    if (cmd === "ft" && FEATURES[y]) {
+      const days = D[di][0], until = days ? addDays(today(), days - 1) : "";
+      const on = y === "boost" ? !boosted(p.game, today()) : !feature(p, y);
+      if (y === "boost") { if (on) p.game.boosts = [...(p.game.boosts || []), { from: today(), to: until || "9999-12-31" }]; else stopBoost(p.game); }
+      else p.game.flags = { ...(p.game.flags || {}), [y]: { on, until } };
+      await saveGame(env, uid, p.game);
+      const when = until ? ` until ${prettyDate(until)}` : "";
+      await adminLog(env, `${p.name}: ${FEATURES[y][0]} ${on ? "on" : "off"}${when}`);
+      if (on && uid !== id && !(y === "chal" && p.s.challenges === false)) await send(env, uid, `Perfecto turned on <b>${FEATURES[y][0]}</b> for you${when}.`, { reply_markup: keyboard([[["💎 My status", "z_status"], HOME]]) });
+      told = `\n\n${on ? "✅" : "⬜"} ${FEATURES[y][0]} is ${on ? "on" : "off"}${when}.`;
+    }
+    const isOn = (k) => (k === "boost" ? boosted(p.game, today()) : feature(p, k));
+    const btn = (k) => {
+      if (k === "chal" && p.s.challenges === false) return ["🔕 Challenges (off by them)", `y_fn_${uid}`];
+      const f = k === "boost" ? (p.game.boosts || []).filter((b) => b.to >= today()).pop() : p.game.flags?.[k];
+      const till = k === "boost" ? f?.to : f?.until;
+      return [`${isOn(k) ? "✅" : "⬜"} ${FEATURES[k][0]}${till && till >= today() && till < "9999" ? ` (to ${prettyDate(till)})` : ""}`, `y_ft_${uid}_${k}`];
+    };
+    const kb = keyboard([[[`⏳ Changes last: ${D[di][1]}`, `y_fd_${uid}`]], [btn("run"), btn("shop")], [btn("chal")], [btn("boost"), btn("core")], [btn("maker"), btn("types")], [btn("rare")], [["↩️ Back to normal", `y_fr_${uid}`]], [["Back", `y_u_${uid}`], ADMIN_HOME]]);
+    const text = `<b>${esc(p.name)}'s functions</b>\nTap one to turn it on or off, only for this person.${told}`;
+    return cmd === "fn" ? send(env, id, text, { reply_markup: kb }) : edit(text, kb);
+  }
+
+  // ----- messages and challenges -----
+  if (cmd === "write") {
+    await env.GYM.put(`${id}:awaiting`, `adm:write:${uid}`);
+    return send(env, id, `Write your message to ${esc((await env.GYM.get(`${uid}:name`)) || "them")}. It's sent as soon as you send it here. Or /cancel.`);
+  }
+  if (cmd === "msg") {
+    await env.GYM.put(`${id}:awaiting`, "adm:all");
+    return send(env, id, "Write the message for everyone. You'll see it once more before it goes out. Or /cancel.");
+  }
+  if (cmd === "msgsend") {
+    const text = await env.GYM.get("admin:draft");
+    if (!text) return send(env, id, "That message was already sent.", { reply_markup: kbHome });
+    await env.GYM.delete("admin:draft");
+    let n = 0;
+    for (const r of await roster(env)) if (r.id !== id && !r.p.game.paused && (await send(env, r.id, `<b>From Perfecto</b>\n${esc(text)}`)).ok) n++;
+    await adminLog(env, `message to everyone (${n})`);
+    return send(env, id, `Sent to ${n === 1 ? "1 person" : `${n} people`}.`, { reply_markup: kbHome });
+  }
+  if (cmd === "ch") {
+    const E = Object.keys(EXERCISES);
+    return send(env, id, "Which challenge do you want to send now?", { reply_markup: keyboard([...E.map((k) => [[`${EXERCISES[k].n === "second plank" ? "plank" : EXERCISES[k].n} (${EXERCISES[k].tiers[0]} to ${EXERCISES[k].tiers[3]}${EXERCISES[k].hold ? " sec" : ""})`, `y_ce_${k}`]]), [ADMIN_HOME]]) });
+  }
+  if ((cmd === "ce" || cmd === "cs") && EXERCISES[x]) {
+    const R = await roster(env), free = [];
+    for (const r of R) {
+      if (r.p.isNew || r.p.game.paused || !chalOn(r.p) || r.p.chlog.some((q) => q.date === today())) continue;
+      const b = await getJSON(env, `${r.id}:chnow`, null);
+      if (!b || b.date !== today()) free.push(r);
+    }
+    const what = EXERCISES[x].hold ? "Plank" : EXERCISES[x].n[0].toUpperCase() + EXERCISES[x].n.slice(1);
+    if (cmd === "ce") return send(env, id, `<b>Check before it goes out</b>\n${what} to ${free.length} of ${R.length}, right now.\nEach person gets a number for their level.\n\nThe others turned challenges off, already had one today, or haven't opened the new version.`, { reply_markup: keyboard([...(free.length ? [[[`✅ Send to ${free.length}`, `y_cs_${x}`]]] : []), [["Back", "y_ch"], ADMIN_HOME]]) });
+    for (const r of free) await sendChallenge(env, r.p, r.c, { ex: x }).catch((e) => console.log("send", e && e.stack));
+    await adminLog(env, `challenge ${what} to ${free.length}`);
+    return send(env, id, `Sent to ${free.length}.`, { reply_markup: kbHome });
+  }
+  if (cmd === "ann") {
+    const fresh = (await roster(env)).filter((r) => r.p.isNew);
+    if (x !== "go") return send(env, id, `Tell ${fresh.length === 1 ? "1 person" : `${fresh.length} people`} about the new version? They'll see their level and that their old workouts count.`, { reply_markup: keyboard([[["✅ Yes, tell them", "y_ann_go"]], [ADMIN_HOME]]) });
+    let n = 0;
+    for (const r of fresh) { const e = await ensureGame(env, r.id); if (e && (await send(env, r.id, welcomeText(e.p, e.c), { reply_markup: keyboard(MAIN_MENU) })).ok) n++; }
+    await adminLog(env, `new version message (${n})`);
+    return send(env, id, `Told ${n === 1 ? "1 person" : `${n} people`}.`, { reply_markup: kbHome });
+  }
+  if (cmd === "log") {
+    const log = await getJSON(env, "admin:log", []);
+    return send(env, id, log.length ? `<b>What you changed</b>\n${log.slice(-20).reverse().map((l) => `${l.t}  ${esc(l.x)}`).join("\n")}` : "Nothing yet.", { reply_markup: kbHome });
+  }
+  return admin(env, id, msgId, "y_home");
+}
+
+function stopBoost(game) {
+  const y = addDays(today(), -1);
+  game.boosts = (game.boosts || []).map((b) => (b.to >= today() ? { ...b, to: y } : b)).filter((b) => b.from <= b.to);
+}
+
+async function giftIds(env, to) {
+  if (/^\d+$/.test(to)) return [parseInt(to, 10)];
+  return (await roster(env)).filter(GROUPS[to]?.[1] || (() => false)).map((r) => r.id);
+}
+async function giftWho(env, to) {
+  if (/^\d+$/.test(to)) return (await env.GYM.get(`${to}:name`)) || "them";
+  return { all: "everyone", active: "the active members", grind: "the grinding members", stopped: "the people who stopped", fast: "this group" }[to] || "them";
+}
+function giftName(g) {
+  if (g.k === "coins") return `${num(g.v)} coins`;
+  if (g.k === "col") return `${COLOURS[g.v].n} crystal`;
+  if (g.k === "type") return `${TYPES[g.v].n} crystal type`;
+  if (g.k === "boost") return `Double XP for ${plural(+g.v, "day")}`;
+  if (g.k === "title") return `The title "${g.v}"`;
+  return { shield: "Streak shield", core: "Gold core" }[g.k] || "Gift";
+}
+async function confirmGift(env, id, g) {
+  await env.GYM.put("admin:gift", JSON.stringify(g));
+  const n = (await giftIds(env, g.to)).length;
+  return send(env, id, `<b>${esc(giftName(g))}</b>\nFor ${esc(await giftWho(env, g.to))}${n === 1 ? "" : ` (${n})`}\nNote: ${g.note ? esc(g.note) : "none"}`, {
+    reply_markup: keyboard([[[n === 1 ? "🎁 Send" : `🎁 Send to ${n}`, "y_gsend"]], [[g.note ? "✏️ Change note" : "✏️ Add a note", "y_gnote"], ["Change gift", `y_gift_${g.to}`]], [ADMIN_HOME]]),
+  });
+}
+async function giveGift(env, uid, g) {
+  const fresh = await ensureGame(env, uid);
+  if (fresh) await send(env, uid, welcomeText(fresh.p, fresh.c), { reply_markup: keyboard(MAIN_MENU) });
+  const p = await loadPlayer(env, uid);
+  const G = p.game, add = (k, v) => { G[k] = [...new Set([...(G[k] || []), v])]; };
+  if (g.k === "coins") G.giftCoins = (G.giftCoins || 0) + (+g.v || 0);
+  if (g.k === "col" && COLOURS[g.v]) add("colours", g.v);
+  if (g.k === "type" && TYPES[g.v]) add("types", g.v);
+  if (g.k === "shield") G.shields = (G.shields || 0) + 1;
+  if (g.k === "boost") G.boosts = [...(G.boosts || []), { from: today(), to: addDays(today(), +g.v - 1) }];
+  if (g.k === "core") G.core = true;
+  if (g.k === "title") G.title = String(g.v).slice(0, 24);
+  G.gifts = [...(G.gifts || []), { k: g.k, v: g.v, date: today() }].slice(-50);
+  await saveGame(env, uid, G);
+  const c = calc(p);
+  const extra = { boost: `It runs until ${g.k === "boost" ? prettyDate(addDays(today(), +g.v - 1)) : ""}. Training counts twice.`, col: "It's yours forever.", type: "It's yours forever.", core: "Your crystal glows from the inside now." }[g.k] || "";
+  const kb = [[["💎 My status", "z_status"], ["⚔️ Start a workout", "z_quest"]]];
+  if (g.k === "col") kb.unshift([["✨ Wear it now", `z_wear_${look(p, c).kind}_${g.v}`]]);
+  if (g.k === "type") kb.unshift([["✨ Wear it now", `z_type_${g.v}`]]);
+  await sendCard(env, uid, giftCard(p, c, g), 1130, `<b>A gift from Perfecto: ${esc(giftName(g))}</b>${g.note ? `\n"${esc(g.note)}"` : ""}${extra ? `\n${extra}` : ""}`, keyboard(kb));
+  if (g.k === "boost") await afterXP(env, uid);
+}
+
+async function adminAnswer(env, id, what, text) {
+  if (!(await isAdmin(env, id))) {
+    await env.GYM.delete(`${id}:awaiting`);
+    return sendMenu(env, id);
+  }
+  if (!text) return send(env, id, "Send it as text, or /cancel.");
+  if (what === "amount") {
+    const n = parseInt(text.replace(/\D/g, ""), 10);
+    if (!(n > 0 && n <= 100000)) return send(env, id, "Send a number from 1 to 100,000, or /cancel.");
+    await env.GYM.delete(`${id}:awaiting`);
+    return confirmGift(env, id, { ...(await getJSON(env, "admin:gift", {})), k: "coins", v: String(n) });
+  }
+  await env.GYM.delete(`${id}:awaiting`);
+  if (what === "title") return confirmGift(env, id, { ...(await getJSON(env, "admin:gift", {})), k: "title", v: text.slice(0, 24) });
+  if (what === "note") return confirmGift(env, id, { ...(await getJSON(env, "admin:gift", {})), note: text.slice(0, 200) });
+  if (what === "all") {
+    await env.GYM.put("admin:draft", text.slice(0, 2000));
+    const n = (await roster(env)).filter((r) => r.id !== id && !r.p.game.paused).length;
+    return send(env, id, `<b>This goes to ${n === 1 ? "1 person" : `${n} people`}:</b>\n\n${esc(text.slice(0, 2000))}`, { reply_markup: keyboard([[["✅ Send", "y_msgsend"], ["✏️ Write again", "y_msg"]], [ADMIN_HOME]]) });
+  }
+  if (what.startsWith("write:")) {
+    const uid = parseInt(what.slice(6), 10);
+    const r = await send(env, uid, `<b>From Perfecto</b>\n${esc(text.slice(0, 2000))}`, { reply_markup: keyboard([[["💬 Reply", "z_ask"], HOME]]) });
+    await adminLog(env, `message to ${(await env.GYM.get(`${uid}:name`)) || uid}`);
+    return send(env, id, r.ok ? "Sent." : "It wasn't delivered. They may have blocked the bot.", { reply_markup: keyboard([[["Back", `y_u_${uid}`], ADMIN_HOME]]) });
+  }
+}
+
+
+// ---------- pictures ----------
+
+// Draws a card, or reuses the one Telegram already has. Falls back to text.
+async function sendCard(env, id, html, h, caption, kb, { tries = 2, noText = false } = {}) {
+  const text = () => (noText ? false : send(env, id, caption, { reply_markup: kb }));
+  if (!env.CF_ACCOUNT_ID || !env.CF_API_TOKEN) return text();
+  const key = `fid:${await sha256(html)}`;
+  const known = await env.GYM.get(key);
+  if (known) {
+    const r = await tg(env, "sendPhoto", { chat_id: id, photo: known, caption, parse_mode: "HTML", reply_markup: kb });
+    if (r.ok) return r;
+  }
+  await tg(env, "sendChatAction", { chat_id: id, action: "upload_photo" });
+  const png = await screenshot(env, html, 956, h, tries);
+  if (!png) return text();
+  const form = new FormData();
+  form.append("chat_id", String(id));
+  form.append("caption", caption);
+  form.append("parse_mode", "HTML");
+  if (kb) form.append("reply_markup", JSON.stringify(kb));
+  form.append("photo", new Blob([png], { type: "image/png" }), "card.png");
+  const r = await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form })).json();
+  if (!r.ok) return text();
+  const file = r.result?.photo?.[r.result.photo.length - 1]?.file_id;
+  if (file) await env.GYM.put(key, file, { expirationTtl: 60 * 60 * 24 * 60 });
+  return r;
+}
+
+function page(h, body, css = "", gems = [], bg = "#071311") {
+  return `<!doctype html><html><head><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet"><style>
+*{box-sizing:border-box;margin:0;font-style:normal}body{width:956px;height:${h}px;overflow:hidden;position:relative;background:${bg};color:#EEF7F0;font:400 32px/1.35 'Saira Semi Condensed',sans-serif}
+canvas{position:absolute}.gl{filter:blur(56px) saturate(1.5);opacity:.55}.ab{position:absolute}.au{color:#F2C14E}.mu{color:#9CBBAE}
+.c,h1,h2,b.k{font-family:'Saira Condensed',sans-serif}h1{font-weight:800;font-size:84px;line-height:.95}h2{font-weight:700;font-size:44px;line-height:1.1}
+.bar{height:28px;display:grid;gap:5px;padding:0 6px}.bar u{background:#F2C14E;transform:skewX(-14deg)}.bar u.o{background:#23413A}
+.row{display:flex;justify-content:space-between;align-items:baseline}.ln{border-top:2px solid #21463D}${css}</style></head><body>${body}${gems.length ? `<script>${CRYSTAL_JS};gems(${JSON.stringify(gems)},2600)</script>` : ""}</body></html>`;
+}
+const bar = (n, k) => `<div class="bar" style="grid-template-columns:repeat(${n},1fr)">${"<u></u>".repeat(k)}${'<u class="o"></u>'.repeat(n - k)}</div>`;
+const fill = (n, part) => Math.max(0, Math.min(n - (part < 1 ? 1 : 0), Math.floor(n * part)));
+function canvas(id, cx, cy, U, glow = true) {
+  const s = Math.round(U * 2.1), st = `left:${Math.round(cx - s / 2)}px;top:${Math.round(cy - s / 2)}px;width:${s}px;height:${s}px`;
+  return `${glow ? `<canvas class="gl" id="${id}g" width="200" height="200" style="${st}"></canvas>` : ""}<canvas id="${id}" width="${s}" height="${s}" style="${st}"></canvas>`;
+}
+const spark = (x, y, s) => `<path transform="translate(${x.toFixed(0)},${y.toFixed(0)}) scale(${s})" d="M0,-30C1,-4 4,-1 30,0C4,1 1,4 0,30C-1,4 -4,1 -30,0C-4,-1 -1,-4 0,-30Z" fill="#fff"/>`;
+const coin = (s, on = true, st = "") => {
+  const [a, b, c] = on ? ["#F2C14E", "#C08F22", "#FBE3A0"] : ["#17332C", "#28493F", "#28493F"];
+  return `<svg width="${s}" height="${s}" viewBox="0 0 60 60" style="vertical-align:middle;${st}"><circle cx="30" cy="30" r="28" fill="${a}"/><circle cx="30" cy="30" r="21" fill="none" stroke="${b}" stroke-width="3"/><path d="M12,20A21,21 0 0 1 30,9" fill="none" stroke="${c}" stroke-width="4" stroke-linecap="round"/><circle cx="30" cy="30" r="7.5" fill="#071311" stroke="${b}" stroke-width="3"/></svg>`;
+};
+const crad = (v) => (100 + v * 5.3) / 360;
+// Where each stat ends on the crystal, in units of its size.
+function tips(kind, vals) {
+  return vals.map((v, i) => {
+    if (kind === "crown") {
+      const t = ([0, 27, 54, -54, -27][i] * Math.PI) / 180, L = (0.42 + crad(v) * 1.08) * [1.12, 1.05, 0.78, 0.78, 1.05][i];
+      return [Math.sin(t) * (0.1 + L), 0.84 - Math.cos(t) * L];
+    }
+    const t = ((-90 + 72 * i) * Math.PI) / 180, r = crad(v) * (kind === "star" ? 0.99 : 1);
+    return [r * Math.cos(t), r * Math.sin(t)];
+  });
+}
+// Biggest size at which the crystal still leaves room for the labels.
+// grow: show a beginner's small crystal a bit bigger where its size isn't the point.
+const fit = (kind, vals, U, wide, grow = false) => {
+  const T = tips(kind, vals), big = grow ? Math.max(1, Math.min(1.5, 0.95 / Math.max(...T.map((t) => Math.hypot(t[0], t[1]))))) : 1;
+  return Math.min(U * big, wide / Math.max(...T.map((t) => Math.abs(t[0]))));
+};
+const COLOUR_BG = { emerald: "#0E3B31", ruby: "#4A1220", sapphire: "#10265E", amethyst: "#3C1B5C", topaz: "#4A3510", lime: "#2B4210", rose: "#4A2234", ice: "#1C3E4A", sunset: "#4F2030", aurora: "#2C2468", night: "#23262E", diamond: "#2C3138" };
+
+function statusHeight(c) { return c.points ? 1712 : 1565; }
+function statusCard(p, c) {
+  const L = look(p, c), cx = 478, cy = 600, U = fit(L.kind, L.vals, 360, 284);
+  const T = tips(L.kind, L.vals).map(([x, y]) => [cx + x * U, cy + y * U]);
+  const ago = addDays(today(), -30), before = calc(p, ago), some = c.active.some((d) => d > ago);
+  const labs = STATS.map((k, i) => {
+    const [x, y] = T[i], up = c.stats[k] - before.stats[k];
+    const pos = i === 0 ? `left:${Math.max(330, Math.min(620, x)) - 150}px;top:${Math.max(118, y - 190)}px;width:300px;text-align:center`
+      : i === 1 ? `left:${Math.min(x + 32, 780)}px;top:${y - 64}px` : i === 2 ? `left:${Math.min(x + 34, 740)}px;top:${Math.min(y - 10, 850)}px`
+      : i === 3 ? `right:${956 - Math.max(x - 34, 210)}px;top:${Math.min(y - 10, 850)}px;text-align:right` : `right:${956 - Math.max(x - 30, 190)}px;top:${y - 62}px;text-align:right`;
+    return `<div class="ab s" style="${pos}"><span>${k}</span><b class="k">${c.stats[k]}</b>${up > 0 ? `<em class="k">+${up}</em>` : ""}</div>`;
+  }).join("");
+  const outline = L.kind !== "crown" && some
+    ? (() => { const d = "M" + tips(L.kind, shape(before.stats, Math.max(...Object.values(c.stats)))).map(([x, y]) => `${(cx + x * U).toFixed(0)},${(cy + y * U).toFixed(0)}`).join("L") + "Z";
+        return `<path d="${d}" fill="none" stroke="#04140F" stroke-opacity=".6" stroke-width="9" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round"/>`; })() : "";
+  const ym = today().slice(0, 7), month = c.gym.filter((d) => d.startsWith(ym)).length;
+  const lastYm = addDays(ym + "-01", -1).slice(0, 7), title = p.game.title || (c.gym.filter((d) => d.startsWith(lastYm)).length >= p.s.goal ? "Unbroken" : "");
+  const best = p.seeded || p.lifts.length ? bestLifts(p.lifts, p.seeded ? HISTORY.prs : {}) : {};
+  const lift = best.bench ? ["bench press", best.bench] : Object.entries(best).sort((a, b) => b[1].kg - a[1].kg)[0];
+  const km = Math.round(p.runs.filter((r) => r.date.startsWith(ym)).reduce((n, r) => n + r.km, 0) * 10) / 10;
+  const mid = lift ? `<small>Best ${esc(lift[0]).slice(0, 16)}</small><b class="k">${lift[1].kg} kg</b>` : `<small>Km this month</small><b class="k">${km}</b>`;
+  const d = c.stats.Discipline, next = REWARDS.find((r) => d < r[0]);
+  return page(statusHeight(c), `${canvas("g", cx, cy, U)}
+<svg class="ab" width="956" height="1000" style="left:0;top:0">${outline}${spark(T[0][0], T[0][1], 1.2)}${spark(T[1][0], T[1][1], 0.9)}</svg>
+<div class="ab" style="left:48px;top:40px"><div class="c au" style="font-weight:600;font-size:38px;line-height:1">Level</div><div class="c" style="font-weight:800;font-size:${c.level > 9 ? 220 : 270}px;line-height:.86;margin:10px 0 0 -8px">${c.level}</div></div>
+<div class="ab" style="right:48px;top:40px;text-align:right"><div class="c" style="font-weight:700;font-size:54px;line-height:1">${esc(p.name).slice(0, 16)}</div><div class="au" style="font-size:30px;margin-top:8px">${esc(title)}</div></div>${labs}
+${outline ? `<div class="ab mu" style="top:962px;width:100%;text-align:center;font-size:27px">White outline: you 30 days ago</div>` : ""}
+<div class="ab" style="left:48px;right:48px;top:1022px"><div class="row" style="margin-bottom:18px"><h2>${num(c.total)} XP</h2><h2 class="au">${num(c.left)} XP to level ${c.level + 1}</h2></div>${bar(25, fill(25, c.into / c.need))}
+<div class="ln" style="margin-top:34px;padding-top:26px"><div class="row" style="margin-bottom:20px"><h2>Discipline rewards</h2><span class="mu" style="font-size:30px">${next ? `${next[0] - d} to ${next[1]}` : "All unlocked"}</span></div>${track(d)}</div>
+<div class="w"><div><small>${MONTHS[+ym.slice(5) - 1]} workouts</small><b class="k">${month}/${p.s.goal}</b></div><div>${mid}</div><div><small>Coins</small><b class="k">${num(c.coins)}</b></div></div>
+${c.points ? `<div class="pts"><b class="k">${c.points}</b><p><strong class="c">${c.points === 1 ? "point" : "points"} to spend</strong>Raise any stat except Discipline. That one is earned.</p></div>` : ""}</div>`,
+  `.s{white-space:nowrap}.s span{display:block;font:500 31px/1.1 'Saira Semi Condensed',sans-serif;color:#C2DDD0}.s b{font-weight:800;font-size:80px;line-height:.95}.s em{font-weight:700;font-size:38px;color:#F2C14E;margin-left:10px}
+.w{display:grid;grid-template-columns:1fr 1.25fr .9fr;border-top:2px solid #21463D;border-bottom:2px solid #21463D;padding:22px 0;margin-top:20px}.w div+div{border-left:2px solid #21463D;padding-left:32px}.w small{display:block;font-size:27px;color:#9CBBAE}.w b{font-weight:700;font-size:54px;line-height:1.15}
+.pts{display:flex;align-items:center;gap:26px;margin-top:28px;background:#F2C14E;color:#0A1F1A;padding:18px 30px;border-radius:14px}.pts b{font-weight:800;font-size:92px;line-height:.9}.pts p{font-size:30px;line-height:1.3}.pts strong{font-weight:700;font-size:42px;line-height:1.1;display:block}`,
+  [{ id: "g", ...L }], COLOUR_BG[L.col] && L.col !== "emerald" ? `radial-gradient(circle 620px at 478px 600px,${COLOUR_BG[L.col]},#071311)` : "radial-gradient(circle 620px at 478px 600px,#0B2F29,#071311)");
+}
+
+function track(v, w = 860) {
+  const x = (q) => 30 + (w - 60) * (Math.min(100, q) / 100);
+  let h = `<svg width="${w}" height="112" style="display:block;overflow:visible"><path d="M${x(0)},32H${x(100)}" stroke="#23413A" stroke-width="10" stroke-linecap="round"/><path d="M${x(0)},32H${x(v)}" stroke="#F2C14E" stroke-width="10" stroke-linecap="round"/>`;
+  const next = REWARDS.find((r) => v < r[0]);
+  for (const r of REWARDS) {
+    const q = r[0], on = v >= q, nx = next === r;
+    h += `<path d="M${x(q)},4l24,28l-24,28l-24,-28Z" fill="${on ? "#F2C14E" : "#0E2520"}" stroke="${on || nx ? "#F2C14E" : "#3C6156"}" stroke-width="4"/>`;
+    if (on) h += `<path d="M${x(q) - 9},33l7,8l12,-15" fill="none" stroke="#0A1F1A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`;
+    h += `<text x="${x(q) + (q === 100 ? 26 : 0)}" y="100" text-anchor="${q === 100 ? "end" : "middle"}" font-family="Saira Semi Condensed,sans-serif" font-weight="${nx ? 600 : 500}" font-size="27" fill="${nx ? "#F2C14E" : on ? "#EEF7F0" : "#9CBBAE"}">${r[1]}</text>`;
+  }
+  return h + "</svg>";
+}
+
+function menuCard(p, c, q) {
+  const L = look(p, c), U = fit(L.kind, L.vals, 248, 218, true), hour = new Date(Date.now() + 5 * 3600 * 1000).getUTCHours();
+  const hi = hour < 5 ? "Hello" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const rows = q.map((x) => `<div class="q"><svg width="44" height="52"><path d="M22,2l20,24l-20,24l-20,-24Z" fill="${x[3] ? "#F2C14E" : "none"}" stroke="#F2C14E" stroke-width="4"/>${x[3] ? '<path d="M13,27l7,8l12,-15" fill="none" stroke="#0A1F1A" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>' : ""}</svg><div><b class="k">${esc(x[0])}</b><span>${esc(x[1])}</span></div><em class="k">${x[2]}</em></div>`).join("");
+  const wk = weekStreak(p, c);
+  return page(1000, `${canvas("g", 716, 262, U)}<div class="ab" style="left:48px;top:46px"><div class="mu" style="font-size:32px">${hi}, ${esc(p.name).slice(0, 14)}</div>
+<div style="display:flex;align-items:flex-end;gap:20px;margin-top:26px"><span class="c" style="font-weight:800;font-size:210px;line-height:.74">${c.level}</span><span class="c au" style="font-weight:600;font-size:44px;line-height:.9">Level</span></div>
+<div style="width:380px;margin-top:62px">${bar(12, fill(12, c.into / c.need))}</div><div class="c au" style="font-weight:700;font-size:40px;line-height:1;margin-top:20px">${num(c.left)} XP to level ${c.level + 1}</div><div class="mu" style="font-size:29px;margin-top:14px">${wk > 1 ? `${wk} weeks in a row, ` : ""}${num(c.coins)} coins</div></div>
+<div class="ab" style="left:48px;right:48px;top:530px"><h2 style="padding-bottom:14px">Today's quests</h2>${rows}</div>`,
+  `.q{display:grid;grid-template-columns:44px 1fr auto;gap:26px;align-items:center;border-top:2px solid #21463D;padding:21px 0}.q b{display:block;font-weight:700;font-size:42px;line-height:1.1}.q span{font-size:28px;color:#9CBBAE}.q em{font-weight:700;font-size:42px;color:#F2C14E}`, [{ id: "g", ...L }]);
+}
+
+function levelCard(p, c, from) {
+  const L = look(p, c), big = c.level > 9, U = fit(L.kind, L.vals, 225, 200, true);
+  return page(485, `${canvas("g", 735, 245, U)}<div class="ab" style="left:48px;top:46px"><div class="c au" style="font-weight:700;font-size:50px;line-height:1">Level up</div>
+<div style="display:flex;align-items:center;gap:26px;margin-top:34px"><span class="c" style="font-weight:800;font-size:${big ? 130 : 170}px;line-height:.76;color:#4F8674">${from}</span><svg width="60" height="60"><path d="M8,30H50M32,12L50,30L32,48" fill="none" stroke="#F2C14E" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="c" style="font-weight:800;font-size:${big ? 190 : 230}px;line-height:.76">${c.level}</span></div>
+<div style="font-size:32px;margin-top:44px">${esc(p.name).slice(0, 16)}<br><span class="au">${plural(c.points, "point")} to spend</span></div></div>`, "", [{ id: "g", ...L }]);
+}
+
+function rewardCard(p, c, r) {
+  const L = look(p, c), U = 380, cy = 480, T = tips(L.kind, L.vals)[0];
+  const head = r[1] === "Gold core" ? "Your crystal is lit" : `${r[1]} unlocked`;
+  return page(1230, `${canvas("g", 478, cy, U)}<svg class="ab" width="956" height="900" style="left:0;top:0">${spark(478 + T[0] * U, cy + T[1] * U, 1.5)}</svg>
+<div class="ab" style="left:48px;top:36px"><div class="c au" style="font-weight:600;font-size:38px;line-height:1">Discipline</div><div class="c" style="font-weight:800;font-size:170px;line-height:.84;margin:12px 0 0 -5px">${c.stats.Discipline}</div></div>
+<div class="ab" style="left:48px;right:48px;top:890px"><h1>${head}</h1><p style="font-size:34px;margin:18px 0 34px;color:#C2DDD0">${r[2]}</p>${track(c.stats.Discipline)}</div>`, "", [{ id: "g", ...L }]);
+}
+
+function challengeCard(now, done) {
+  const parts = EXERCISES[now.ex].hold ? 20 : Math.min(30, now.n), R1 = 330, R2 = 268, R3 = 212, st = 360 / parts, gap = Math.min(1.3, st * 0.08);
+  const P = (r, a) => `${(478 + r * Math.cos((a * Math.PI) / 180)).toFixed(1)},${(440 + r * Math.sin((a * Math.PI) / 180)).toFixed(1)}`;
+  const K = ["#0B3B30", "#14614D", "#0F4C3D", "#1B7A5F"];
+  let ring = "";
+  for (let i = 0; i < parts; i++) {
+    const a = -90 + i * st + gap, b = a + st - 2 * gap, m = (a + b) / 2;
+    ring += `<path d="M${P(R1, a)}L${P(R1 + 10, m)}L${P(R1, b)}L${P(R2, m)}Z" fill="${K[(i * 3 + 1) % 4]}"/><path d="M${P(R1, a)}L${P(R2, m)}L${P(R3, a)}Z" fill="${K[(i * 3) % 4]}"/><path d="M${P(R1, b)}L${P(R2, m)}L${P(R3, b)}Z" fill="${K[(i * 3 + 2) % 4]}"/><path d="M${P(R3, a)}L${P(R2, m)}L${P(R3, b)}Z" fill="#2FA37D"/>`;
+  }
+  return page(990, `<svg class="ab" width="956" height="800" style="left:0;top:0">${ring}</svg><div class="ab" style="top:32px;width:100%;text-align:center"><h2 style="font-size:54px">Sudden challenge</h2></div>
+<div class="ab c" style="top:326px;width:100%;text-align:center"><div style="font-weight:800;font-size:240px;line-height:.74">${now.n}</div><div style="font-weight:700;font-size:54px;line-height:1;margin-top:34px">${EXERCISES[now.ex].n}</div></div>
+<div class="ab x" style="top:826px;left:40px;right:40px"><div><b class="k">+40</b>XP</div><div><b class="k">+50</b>coins</div><div><b class="k">0</b>lost if you skip</div></div>`,
+  `body{color:#0A1F1A}.x{display:grid;grid-template-columns:1fr 1fr 1fr;font-size:31px;text-align:center}.x div+div{border-left:3px solid #C99A2C}.x b{display:block;font-weight:800;font-size:68px;line-height:1}`, [], "#F2C14E");
+}
+
+function coloursCard(p, c) {
+  const L = look(p, c), K = Object.keys(COLOURS), gems = [], kind = L.kind;
+  const tag = (k, s) => (owns(p, k) ? `<i style="font-size:${s}px">${L.col === k ? "Wearing" : "Yours"}</i>` : `<span class="pr k c" style="font-size:${s + 2}px">${coin(s - 6)}${num(COLOURS[k].p)}</span>`);
+  const cv = (k, s) => { gems.push({ id: "c" + k, kind, col: k, vals: L.vals, gold: 0 }); return `<canvas id="c${k}" width="${s}" height="${s}" style="position:static;display:block;margin:0 auto"></canvas>`; };
+  const small = K.slice(0, 8).map((k) => `<div class="tl"><div class="cl">${cv(k, 212)}</div><b class="k">${COLOURS[k].n}</b>${tag(k, 34)}</div>`).join("");
+  const large = K.slice(8).map((k) => `<div class="bt"><div>${cv(k, 226)}</div><div><b class="k">${COLOURS[k].n}</b><span>${COLOURS[k].lv ? `Level ${COLOURS[k].lv}` : "Two colours"}</span>${tag(k, 38)}</div></div>`).join("");
+  return page(1205, `<div style="padding:40px 26px 0"><div class="row" style="padding:0 22px"><h1>Colours</h1><div class="c" style="font-weight:700;font-size:46px">${coin(42, true, "margin:-6px 12px 0 0")}${num(c.coins)}</div></div><div class="g4">${small}</div><div class="g2">${large}</div></div>`,
+  `.pr{font-weight:700;color:#EEF7F0;white-space:nowrap;display:inline-flex;align-items:center;gap:10px}i{font-family:'Saira Condensed',sans-serif;font-weight:600;color:#8FE8C0}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);row-gap:20px;margin-top:10px}.tl{text-align:center}.cl{height:${kind === "crown" ? 206 : 186}px}.tl b{display:block;font-weight:700;font-size:40px;line-height:1.1;margin-bottom:4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;margin:24px 22px 0;border-top:2px solid #21463D;padding-top:12px}.bt{display:grid;grid-template-columns:226px 1fr;align-items:center;gap:14px;height:204px}.bt b{display:block;font-weight:700;font-size:48px;line-height:1.05}.bt span:not(.pr){display:block;font-size:28px;color:#9CBBAE;margin:2px 0 6px}.bt .pr{color:#F2C14E}`, gems);
+}
+
+function typesCard(p, c) {
+  const L = look(p, c), gems = [];
+  const cell = (t, s) => {
+    gems.push({ id: "t" + t, kind: t, col: L.col, vals: L.vals, gold: 0 });
+    const on = L.kind === t, open = typeOpen(p, c, t);
+    return `<div class="ty${on ? " on" : ""}"><canvas id="t${t}" width="${s}" height="${s}" style="position:static;display:block;margin:0 auto"></canvas><b class="k">${TYPES[t].n}</b><span class="c" style="color:${on ? "#F2C14E" : open ? "#8FE8C0" : "#9CBBAE"}">${on ? "Wearing now" : open ? "Yours" : `Level ${TYPES[t].lv}`}</span></div>`;
+  };
+  const next = Object.keys(TYPES).find((t) => !typeOpen(p, c, t));
+  const from = next ? levelStart(Math.max(1, ...Object.keys(TYPES).filter((t) => TYPES[t].lv < TYPES[next].lv).map((t) => TYPES[t].lv))) : 0;
+  const part = next ? (c.total - from) / (levelStart(TYPES[next].lv) - from) : 1;
+  return page(1150, `<div style="padding:40px 30px 0"><div style="padding:0 18px"><h1>Crystal types</h1><p class="mu" style="font-size:33px;margin-top:12px">Built from your stats. Higher levels open new ones.</p></div>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px">${cell("rough", 250)}${cell("gem", 250)}${cell("mirror", 250)}</div><div style="display:grid;grid-template-columns:1fr 1fr">${cell("crown", 330)}${cell("star", 330)}</div>
+<div class="ln" style="margin:14px 18px 0;padding-top:22px"><div class="row" style="margin-bottom:14px"><h2>Level ${c.level}</h2><h2 class="au">${next ? `${TYPES[next].n} opens at ${TYPES[next].lv}` : "All open"}</h2></div>${bar(20, next ? fill(20, part) : 20)}</div></div>`,
+  `.ty{text-align:center;border-radius:20px;padding:6px 0 16px}.ty.on{box-shadow:inset 0 0 0 4px #F2C14E}.ty b{display:block;font-weight:700;font-size:46px;line-height:1.05}.ty span{font-weight:600;font-size:33px;line-height:1.2}`, gems);
+}
+
+function tryCard(p, c, kind, col) {
+  const vals = shape(c.stats), cx = 478, cy = 560, U = fit(kind, vals, 350, 288), T = tips(kind, vals).map(([x, y]) => [cx + x * U, cy + y * U]);
+  const labs = STATS.map((k, i) => {
+    const [x, y] = T[i];
+    const pos = i === 0 ? `left:${x + 34}px;top:${Math.max(150, y - 10)}px` : i === 1 ? `left:${Math.min(x + 20, 800)}px;top:${y - 70}px` : i === 2 ? `left:${Math.min(x + 20, 790)}px;top:${Math.min(y + 4, 850)}px`
+      : i === 3 ? `right:${956 - Math.max(x - 20, 170)}px;top:${Math.min(y + 4, 850)}px;text-align:right` : `right:${956 - Math.max(x - 20, 150)}px;top:${y - 70}px;text-align:right`;
+    return `<div class="ab s" style="${pos}"><span>${k}</span><b class="k">${c.stats[k]}</b></div>`;
+  }).join("");
+  return page(1130, `${canvas("g", cx, cy, U)}<svg class="ab" width="956" height="1000" style="left:0;top:0">${spark(T[0][0], T[0][1], 1.2)}</svg><div class="ab" style="left:48px;top:44px"><h1>${COLOURS[col].n}<br>${TYPES[kind].n}</h1></div>${labs}
+<div class="ab" style="left:48px;right:48px;top:985px;border-top:2px solid #ffffff2a;padding-top:20px;display:grid;grid-template-columns:1fr 1fr"><div style="font-size:30px;color:#ffffffb0">${TYPES[kind].n} type<br><b class="k" style="font-weight:700;font-size:48px;line-height:1.15;color:#fff">${typeOpen(p, c, kind) ? "Open" : `Level ${TYPES[kind].lv}`}</b></div><div style="font-size:30px;color:#ffffffb0">${COLOURS[col].n} colour<br><b class="k" style="font-weight:700;font-size:48px;line-height:1.15;color:#F2C14E">${owns(p, col) ? "Yours" : `${coin(38, true, "margin:-8px 12px 0 0")}${num(COLOURS[col].p)}`}</b></div></div>`,
+  `.s{white-space:nowrap}.s span{display:block;font-size:30px;line-height:1.1;color:#ffffffb8}.s b{font-weight:800;font-size:64px;line-height:1}`, [{ id: "g", kind, col, vals, gold: hasCore(p, c) ? 1 : 0 }], `radial-gradient(circle 540px at 478px 560px,${COLOUR_BG[col]},#080C12)`);
+}
+
+function ownCard(g, c) {
+  const part = Math.min(1, c.coins / g.price), on = part >= 1 ? 30 : Math.floor(30 * part), left = Math.ceil((g.price - c.coins) / 100);
+  return page(1010, `<div style="padding:44px 48px 0"><div class="mu" style="font-size:32px">My own reward</div><h1 style="margin:10px 0 30px;font-size:${g.name.length > 22 ? 60 : 80}px">${esc(g.name)}</h1>
+<div style="display:grid;grid-template-columns:repeat(6,112px);justify-content:space-between;row-gap:18px">${Array.from({ length: 30 }, (_, i) => coin(112, i < on)).join("")}</div>
+<div class="row ln" style="margin-top:30px;padding-top:22px"><div class="c" style="font-weight:800;font-size:72px;line-height:1">${num(Math.min(c.coins, g.price))} <span class="mu" style="font-weight:600;font-size:42px">of ${num(g.price)}</span></div><div class="c au" style="font-weight:700;font-size:42px">${part >= 1 ? "Go and get it" : `${plural(left, "workout")} left`}</div></div></div>`);
+}
+
+function giftCard(p, c, g) {
+  const L = look(p, c);
+  if (g.k === "col") L.col = g.v;
+  if (g.k === "type") L.kind = g.v;
+  if (g.k === "core") L.gold = 1;
+  const name = giftName(g).replace(/^The title "(.*)"$/, "$1"), size = name.length > 20 ? 64 : 88;
+  return page(1130, `<div class="ab" style="top:46px;width:100%;text-align:center"><div class="c" style="font-weight:600;font-size:40px;line-height:1;color:#F2C14E">A gift from Perfecto</div><h1 style="margin-top:16px;font-size:${size}px">${esc(name)}</h1></div>${canvas("g", 478, 545, fit(L.kind, L.vals, 340, 400, true))}
+<div class="ab c" style="left:48px;right:48px;top:${g.note ? 905 : 960}px;text-align:center;font-weight:600;font-size:${(g.note || "").length > 90 ? 36 : 46}px;line-height:1.25">${g.note ? `“${esc(g.note)}”` : `For ${esc(p.name)}`}</div>`, "", [{ id: "g", ...L }], `radial-gradient(circle 460px at 478px 540px,${COLOUR_BG[L.col]},#0A0C12)`);
+}
+
+// ----- admin pictures: light, so they never look like the player side -----
+const ADM = `body{color:#0B2A22}.sub{font-size:30px;color:#4C6A60}.l2{border-top:2px solid #C6D5CC}.n b{display:block;font-weight:700;font-size:42px;line-height:1.1}.n span{font-size:29px;color:#4C6A60}.n{padding:18px 0}`;
+
+function adminCard(R, t) {
+  const show = [...R].sort((a, b) => b.n7 - a.n7 || b.c.total - a.c.total).slice(0, 40);
+  const cols = show.length <= 6 ? Math.max(3, show.length) : 8, size = show.length <= 3 ? 230 : show.length <= 6 ? 150 : 112, lines = Math.ceil(show.length / cols), named = show.length <= 6;
+  const gems = show.map((r, i) => { const L = look(r.p, r.c); return { id: "w" + i, ...L, col: r.active ? L.col : "night", gold: r.grind ? 1.2 : 0 }; });
+  const wall = show.map((r, i) => `<div class="cc"><canvas id="w${i}" width="${size}" height="${size}" style="position:static;display:block;margin:0 auto"></canvas>${r.fast.length ? "<i></i>" : ""}${named ? `<span>${esc(r.name).slice(0, 12)}</span>` : ""}</div>`).join("");
+  const wallH = 56 + lines * (size + (named ? 44 : 4));
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today(), i - 13));
+  const v = days.map((d) => R.filter((r) => r.c.active.includes(d)).length), top = Math.max(3, ...v), w0 = monday(today());
+  const chart = days.map((d, i) => {
+    const x = i * 62.8, h = Math.round((v[i] / top) * 150) || 3, now = i === 13;
+    return `<rect x="${x.toFixed(0)}" y="${200 - h}" width="48" height="${h}" rx="${Math.min(8, h / 2)}" fill="${now ? "#E0A526" : d >= w0 ? "#177A5C" : "#9CC4B2"}"/><text x="${(x + 24).toFixed(0)}" y="234" text-anchor="middle" font-family="Saira Semi Condensed,sans-serif" font-size="24" fill="#4C6A60">${WEEKDAYS[new Date(d + "T00:00:00Z").getUTCDay()]}</text>${v[i] && d >= w0 ? `<text x="${(x + 24).toFixed(0)}" y="${190 - h}" text-anchor="middle" font-family="Saira Condensed,sans-serif" font-weight="700" font-size="32" fill="#0B2A22">${v[i]}</text>` : ""}`;
+  }).join("");
+  const ct = (n, a, b, col) => `<div><b class="k" style="color:${col}">${n}</b><strong class="c">${a}</strong><span>${b}</span></div>`;
+  const diff = t.wk - t.pw, needs = t.needs.slice(0, 4);
+  const h = wallH + 216 + 330 + (needs.length ? 145 + needs.length * 122 : 20);
+  return { h, html: page(h, `<div style="background:#071311;height:${wallH}px;padding:28px 34px 0"><div style="display:grid;grid-template-columns:repeat(${cols},1fr)">${wall}</div></div>
+<div style="padding:0 46px"><div class="ct">${ct(t.total, "Total", "everyone who joined", "#0B2A22")}${ct(t.active, "Active", "in the last 7 days", "#177A5C")}${ct(t.grind, "Grinding", "4 or more days in 7", "#A87408")}${ct(t.fast, "Too fast", "challenge done too quickly", "#B5371B")}</div>
+<div class="l2" style="padding:22px 0 0"><h2>${plural(t.wk, "workout")} this week${diff > 0 ? `, ${diff} more than last` : diff < 0 ? `, ${-diff} fewer than last` : ""}</h2></div><svg width="864" height="246" style="display:block;margin-top:14px;overflow:visible">${chart}</svg>
+${needs.length ? `<div style="border-top:3px solid #0B2A22;margin-top:24px;padding:22px 0 14px"><h2>Needs you</h2></div>${needs.map((q) => `<div class="n l2"><b class="k">${esc(q[0])}</b><span>${esc(q[1]).slice(0, 60)}</span></div>`).join("")}` : ""}</div>`,
+  `${ADM}.cc{position:relative;height:${size + (named ? 44 : 4)}px;text-align:center}.cc span{color:#C2DDD0;font-size:28px;line-height:1}.cc i{position:absolute;right:14%;top:8px;width:24px;height:24px;border-radius:50%;background:#FF5A36}
+.ct{display:grid;grid-template-columns:.85fr 1fr 1fr 1.05fr;padding:24px 0;height:216px}.ct div+div{border-left:2px solid #C6D5CC;padding-left:20px}.ct b{display:block;font-weight:800;font-size:80px;line-height:.95}.ct strong{display:block;font-weight:700;font-size:36px;line-height:1.2}.ct span{display:block;font-size:24px;line-height:1.2;color:#4C6A60}`, gems, "#EDF3EE") };
+}
+
+function memberCard(r) {
+  const start = addDays(monday(today()), -21), t = today();
+  let cells = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((x) => `<em>${x}</em>`).join("");
+  for (let i = 0; i < 28; i++) { const d = addDays(start, i); cells += `<u class="${r.c.active.includes(d) ? "y" : d > t ? "f" : ""}${d === t ? " td" : ""}">${+d.slice(8)}</u>`; }
+  const L = look(r.p, r.c), n = r.c.active.filter((d) => d >= start).length, m1 = MONTHS[+start.slice(5, 7) - 1], m2 = MONTHS[+t.slice(5, 7) - 1];
+  const cold = r.stopped || r.never;
+  return page(870, `<div style="padding:40px 46px 0"><div style="position:relative;height:270px"><canvas id="g" width="330" height="330" style="right:-24px;top:-30px"></canvas><h1 style="max-width:560px">${esc(r.name).slice(0, 18)}</h1><div class="sub" style="margin-top:12px">Level ${r.c.level}, ${num(r.c.coins)} coins, Discipline ${r.c.stats.Discipline}</div>
+<div class="c" style="font-weight:700;font-size:44px;line-height:1.1;color:${cold ? "#A8481C" : "#177A5C"};margin-top:30px">${r.last ? `Last training ${agoWord(r.last)}` : "No training yet"}</div></div>
+<div class="l2" style="padding:22px 0 14px"><h2>${m1 === m2 ? m2 : `${m1} and ${m2}`}</h2></div><div class="wk">${cells}</div>
+<p class="sub" style="margin-top:24px">${plural(n, "training day")} in 4 weeks. Weights, photos and runs are private, unless a lift looks like a typing mistake.</p></div>`,
+  `${ADM}.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}.wk u{height:62px;border-radius:10px;text-decoration:none;font:600 28px/62px 'Saira Condensed',sans-serif;text-align:center;background:#DCE7E0;color:#6D877D}.wk u.y{background:#177A5C;color:#fff}.wk u.f{background:none;color:#A9BDB3}.wk u.td{outline:4px solid #0B2A22;outline-offset:-4px}.wk em{font-size:26px;color:#4C6A60;text-align:center}`,
+  [{ id: "g", ...L }], "#EDF3EE");
+}
+
+// ---------- month and year bars (Progress) ----------
+
+async function yearText(env, id) {
+  const p = await loadPlayer(env, id), c = calc(p), t = today(), ym = t.slice(0, 7), y = t.slice(0, 4);
+  const line = (n, of) => { const k = Math.min(12, Math.round((12 * n) / Math.max(1, of))); return `<code>${"█".repeat(k)}${"░".repeat(12 - k)}</code> ${n} of ${of}`; };
+  const km = (pre) => Math.round(p.runs.filter((r) => r.date.startsWith(pre)).reduce((n, r) => n + r.km, 0) * 10) / 10;
+  const m = c.gym.filter((d) => d.startsWith(ym)).length, yr = c.gym.filter((d) => d.startsWith(y)).length;
+  // Someone who started during the year gets a goal for the months they were here.
+  const first = c.active.find((d) => d.startsWith(y)) || t, months = c.active.some((d) => d < `${y}-01-01`) ? 12 : 13 - +first.slice(5, 7);
+  return `<b>${MONTHS[+ym.slice(5) - 1]}</b>\n${line(m, p.s.goal)} workouts${km(ym) ? `\n${km(ym)} km run` : ""}\n\n<b>${y}</b>\n${line(yr, p.s.goal * months)} workouts${km(y) ? `\n${km(y)} km run` : ""}\n\n<b>Level ${c.level}</b>\n${line(c.into, c.need)} XP\n\nWeekly streak: ${plural(weekStreak(p, c), "week")}`;
+}
+
+// Draws the crystals inside the picture page. 
+const CRYSTAL_JS = String.raw`(function(){
+var G=[.32,.62,.52];
+var COL={emerald:[[2.9,.2,.8],G],ruby:[[.12,3,1.9],[.62,.34,.38]],sapphire:[[2.6,1.1,.1],[.34,.44,.66]],amethyst:[[.75,2.3,.14],[.5,.36,.66]],topaz:[[.1,.62,3],[.62,.5,.3]],
+lime:[[1.05,.06,3],[.5,.62,.3]],rose:[[.05,1.15,.55],[.66,.46,.54]],ice:[[.95,.16,.07],[.46,.6,.66]],night:[[3.4,3.1,2.7],[.55,.6,.68]],
+sunset:[[.03,.62,3.3],[.64,.46,.42],[.22,3,.55]],aurora:[[3,.12,.95],[.42,.56,.62],[.75,2.9,.06]],diamond:[[.1,.07,.03],[.62,.64,.68],null,.045,1.85,1]};
+var K={gem:[1,1],mirror:[1.15,1],rough:[1.7,.7],crown:[5,.8],star:[6,.85]};
+var LD=[[-.55,-.65,.6,.86,3.6],[.75,-.25,.6,.93,3],[.1,.8,.55,.92,1.7],[-.85,.3,.35,.94,2.2],[.35,-.9,.25,.95,3],[.6,.65,.3,.96,2.2],[.1,-.25,-1,.55,.34]].map(function(l){var n=Math.hypot(l[0],l[1],l[2]);return[l[0]/n,l[1]/n,l[2]/n,l[3],l[4]/(1-l[3])]});
+function rad(v){return(100+v*5.3)/360}
+function rng(a){return function(){a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function parts(kind,vals){
+  var V=vals.map(function(v,i){var t=(-90+72*i)*Math.PI/180;return[rad(v)*Math.cos(t),rad(v)*Math.sin(t)]}),O=[],P=[],i,k;
+  for(i=0;i<5;i++){var a=V[i],b=V[(i+1)%5];O.push(a,[(a[0]+b[0])/2*1.14,(a[1]+b[1])/2*1.14])}
+  if(kind=='mirror'){var B=[];for(i=0;i<5;i++)[V[(i+4)%5],V[(i+1)%5]].forEach(function(q){B.push([V[i][0]+(q[0]-V[i][0])*.17,V[i][1]+(q[1]-V[i][1])*.17])});
+    [[1,.02],[1,-.05],[.84,.13],[.66,.21],[.47,.25],[.78,-.24],[.52,-.44],[.22,-.58]].forEach(function(s){B.forEach(function(p){P.push([p[0]*s[0],p[1]*s[0],s[1]])})});return[P]}
+  if(kind=='rough'){var r=rng(11);V.forEach(function(p){P.push([p[0]*.94,p[1]*.94,r()*.24-.12])});var m=(rad(vals[0])+rad(vals[1])+rad(vals[2])+rad(vals[3])+rad(vals[4]))/5/.72;
+    for(i=0;i<26;i++){var t=r()*6.283;P.push([Math.cos(t)*.62*m*(.55+.45*r()),Math.sin(t)*.62*m*(.55+.45*r()),(i%2?1:-1)*(.16+.26*r())*Math.min(1,m)])}return[P]}
+  if(kind=='crown'){var out=[],ang={0:0,1:27,4:-27,2:54,3:-54},zz={0:-.2,1:0,4:0,2:.2,3:.2};
+    [0,4,1,3,2,'a','b','c'].forEach(function(i){var L,w,t,o=i in ang;if(o){L=(.42+rad(vals[i])*1.08)*{0:1.12,1:1.05,4:1.05,2:.78,3:.78}[i];w=.125+.07*rad(vals[i]);t=ang[i]*Math.PI/180}else{var q={a:[.42,-.62],b:[.4,.6],c:[.5,-.07]}[i];L=q[0];t=q[1];w=.13}
+      var ax=[Math.sin(t),-Math.cos(t),(i===0||i===1||i===4)?0:.1],n=Math.hypot(ax[0],ax[1],ax[2]);ax=ax.map(function(x){return x/n});var s=[Math.cos(t),Math.sin(t),0],c=[ax[1]*s[2]-ax[2]*s[1],ax[2]*s[0]-ax[0]*s[2],ax[0]*s[1]-ax[1]*s[0]],b=[Math.sin(t)*.1,.84,o?zz[i]:.4],Q=[];
+      for(var k=0;k<6;k++){var u=k*Math.PI/3+.32,d=[0,1,2].map(function(j){return s[j]*Math.cos(u)+c[j]*Math.sin(u)});
+        Q.push(d.map(function(x,j){return b[j]+x*w*.62}),d.map(function(x,j){return b[j]+ax[j]*L*.3+x*w}),d.map(function(x,j){return b[j]+ax[j]*(L-w*1.75)+x*w*.8+c[j]*w*.1}))}
+      Q.push([0,1,2].map(function(j){return b[j]+ax[j]*L+s[j]*w*.12}));out.push(Q)});return out}
+  if(kind=='star'){var o2=[];[3,2,4,1,0].forEach(function(i){var t=(-90+72*i)*Math.PI/180,u=[Math.cos(t),Math.sin(t)],s=[-u[1],u[0]],r=rad(vals[i])*.99,Q=[[u[0]*r,u[1]*r,0],[0,0,0]];
+      [[.3,.215,.1],[.55,.125,.075]].forEach(function(q){[-1,1].forEach(function(g){Q.push([u[0]*r*q[0]+s[0]*q[1]*g,u[1]*r*q[0]+s[1]*q[1]*g,0]);[1,-1].forEach(function(z){Q.push([u[0]*r*q[0]*.95+s[0]*q[1]*.45*g,u[1]*r*q[0]*.95+s[1]*q[1]*.45*g,z*q[2]*1.5])})})});
+      Q.push([u[0]*r*.1+s[0]*.16,u[1]*r*.1+s[1]*.16,0],[u[0]*r*.1-s[0]*.16,u[1]*r*.1-s[1]*.16,0],[u[0]*.06,u[1]*.06,.17],[u[0]*.06,u[1]*.06,-.17]);o2.push(Q)});
+    var C=[];for(k=0;k<10;k++){var a2=(-90+36*k)*Math.PI/180,q=k%2?.2:.235;C.push([q*Math.cos(a2),q*Math.sin(a2),.1],[q*.55*Math.cos(a2+.31),q*.55*Math.sin(a2+.31),.26],[q*.6*Math.cos(a2),q*.6*Math.sin(a2),-.12])}o2.push(C);return o2}
+  P.push([0,.02,-.7]);for(k=0;k<10;k++){var p=O[k],n2=O[(k+1)%10],mx=(p[0]+n2[0])/2,my=(p[1]+n2[1])/2;P.push([p[0],p[1],.02],[p[0],p[1],-.03],[mx*.8,my*.8,.21],[p[0]*.52,p[1]*.52,.32],[mx*.62,my*.62,-.36],[p[0]*.24,p[1]*.24,-.6])}return[P]}
+function hull(P){var n=P.length,R=[],seen={};
+  for(var i=0;i<n;i++)for(var j=i+1;j<n;j++)for(var k=j+1;k<n;k++){var a=P[i],b=P[j],c=P[k],ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2],x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx,l=Math.sqrt(x*x+y*y+z*z);if(l<1e-7)continue;x/=l;y/=l;z/=l;var d=x*a[0]+y*a[1]+z*a[2],pos=0,neg=0;
+    for(var q=0;q<n;q++){var e=x*P[q][0]+y*P[q][1]+z*P[q][2]-d;if(e>1e-6)pos=1;else if(e<-1e-6)neg=1;if(pos&&neg)break}
+    if(pos&&neg||!pos&&!neg)continue;if(pos){x=-x;y=-y;z=-z;d=-d}var key=Math.round(x*500)+','+Math.round(y*500)+','+Math.round(z*500)+','+Math.round(d*500);if(seen[key])continue;seen[key]=1;R.push(x,y,z,d)}
+  return Float64Array.from(R)}
+var bk=1;
+function env(x,y,z){var e=.015+(z>0?.05*z:0);for(var i=0;i<7;i++){var l=LD[i],c=x*l[0]+y*l[1]+z*l[2]-l[3];if(c>0){var f=c/(1-l[3]),v=l[4]*c*(2-f);if(i==6)v*=bk*(.35+1.3*Math.abs(Math.sin(7*x+5*y+.9)));e+=v}}return e}
+var gx=0,gy=0,gz=0,O=[0,0,0];
+function shade(H,hx,hy,hz,nx,ny,nz,ior,ab,rt,gold,ch){ // light coming back along one eye ray
+  var ci=nz,r0=(ior-1)/(ior+1);r0*=r0;var F=r0+(1-r0)*Math.pow(1-ci,5),ev=F*env(2*ci*nx,2*ci*ny,-1+2*ci*nz),L0=ev*rt[0],L1=ev*rt[1],L2=ev*rt[2],eta=1/ior,k2=Math.sqrt(1-eta*eta*(1-ci*ci)),s=eta*ci-k2,dx=nx*s,dy=ny*s,dz=-eta+nz*s,px=hx,py=hy,pz=hz,T0=1-F,T1=T0,T2=T0,np=H.length;
+  for(var b=0;b<8;b++){var t=1e9,m=-1;for(var k=0;k<np;k+=4){var dn=H[k]*dx+H[k+1]*dy+H[k+2]*dz;if(dn>1e-6){var u=(H[k+3]-H[k]*px-H[k+1]*py-H[k+2]*pz)/dn;if(u<t){t=u;m=k}}}if(m<0)break;if(t<0)t=0;
+    if(gold>0){var ox=gx-px,oy=gy-py,oz=gz-pz,pr=ox*dx+oy*dy+oz*dz;if(pr>0&&pr<t){var d2=ox*ox+oy*oy+oz*oz-pr*pr,g=gold*(1.7*Math.exp(-d2/.01)+.3*Math.exp(-d2/.05));L0+=T0*g;L1+=T1*g*.66;L2+=T2*g*.16}}
+    var q=t*.62;T0*=Math.exp(-ab[0]*q);T1*=Math.exp(-ab[1]*q);T2*=Math.exp(-ab[2]*q);px+=dx*t;py+=dy*t;pz+=dz*t;
+    var ax=H[m],ay=H[m+1],az=H[m+2],co=dx*ax+dy*ay+dz*az,s2=ior*ior*(1-co*co),R=1;
+    if(s2<1){var ct=Math.sqrt(1-s2);R=r0+(1-r0)*Math.pow(1-ct,5);var w=ct-ior*co,e2=(1-R)*env(dx*ior+ax*w,dy*ior+ay*w,dz*ior+az*w);L0+=T0*e2;L1+=T1*e2;L2+=T2*e2}
+    T0*=R;T1*=R;T2*=R;if(T0+T1+T2<.012)break;dx-=2*co*ax;dy-=2*co*ay;dz-=2*co*az}
+  O[0]=L0;O[1]=L1;O[2]=L2}
+var cache={};
+function job(g){var cv=document.getElementById(g.id),c=COL[g.col]||COL.emerald,k=K[g.kind],key=g.kind+g.vals.join();
+  if(!cache[key])cache[key]=parts(g.kind,g.vals).map(hull).map(function(H){return H}).reverse();
+  var m=g.col=='diamond'?1:k[0],s=function(x){return x*m};
+  return{cv:cv,N:cv.width,H:cache[key],a:c[0].map(s),b:(c[2]||c[0]).map(s),two:!!c[2],rt:c[1],disp:c[3]||0,ior:c[4]||1.612,ex:(c[5]||1.15)*(g.kind=='crown'||g.kind=='star'?1.25:1),bk:k[1],gold:(g.gold||0)*(g.kind=='star'?.4:1),gc:g.kind=='crown'?[0,.42,.2]:g.kind=='star'?[0,0,0]:[0,.02,-.12],A:new Float32Array(cv.width*cv.width*4)}}
+function pass(j,s){var N=j.N,A=j.A,jx=((s*5)%16+.5)/16,jy=((s*7)%16*1+.5)/16,ab=j.a,mix=[0,0,0];jx=[.5,.125,.875,.25,.75,.0625,.6,.4][s%8];jy=[.5,.625,.375,.125,.875,.3,.06,.94][s%8];bk=j.bk;gx=j.gc[0];gy=j.gc[1];gz=j.gc[2];
+  for(var y=0;y<N;y++){var oy=((y+jy)/N*2-1)*1.05;for(var x=0;x<N;x++){var ox=((x+jx)/N*2-1)*1.05;
+    for(var p=0;p<j.H.length;p++){var H=j.H[p],t0=-1e9,t1=1e9,h=-1,miss=0;for(var k=0;k<H.length;k+=4){var nz=H[k+2],q=H[k+3]-H[k]*ox-H[k+1]*oy;if(nz>1e-7){var z=q/nz;if(-z>t0){t0=-z;h=k}}else if(nz<-1e-7){var z2=-q/nz;if(z2<t1)t1=z2}else if(q<0){miss=1;break}}
+      if(miss||h<0||t0>=t1)continue;var hz=-t0;
+      if(j.two){var w=(oy+.3*ox+.45)/.8;w=w<0?0:w>1?1:w;w=w*w*(3-2*w);mix[0]=j.a[0]*(1-w)+j.b[0]*w;mix[1]=j.a[1]*(1-w)+j.b[1]*w;mix[2]=j.a[2]*(1-w)+j.b[2]*w;ab=mix}
+      var i=(y*N+x)*4;
+      if(j.disp){for(var c=0;c<3;c++){shade(H,ox,oy,hz,H[h],H[h+1],H[h+2],j.ior+j.disp*c,ab,j.rt,j.gold);A[i+c]+=O[c]}}else{shade(H,ox,oy,hz,H[h],H[h+1],H[h+2],j.ior,ab,j.rt,j.gold);A[i]+=O[0];A[i+1]+=O[1];A[i+2]+=O[2]}
+      A[i+3]++;break}}}}
+function paint(j,n){var x=j.cv.getContext('2d'),im=x.createImageData(j.N,j.N),d=im.data,A=j.A;for(var i=0;i<A.length;i+=4){var a=A[i+3];if(!a)continue;for(var c=0;c<3;c++){var v=A[i+c]/a*j.ex;v=v*(1+v*.12)/(1+v*.62);d[i+c]=255*Math.pow(v>1?1:v,1/2.2)+.5}d[i+3]=a/n*255+.5}x.putImageData(im,0,0);var g=document.getElementById(j.cv.id+'g');if(g)g.getContext('2d').drawImage(j.cv,0,0,g.width,g.height)}
+window.gems=function(list,budget){var t=performance.now(),J=list.map(job),n=0;do{J.forEach(function(j){pass(j,n)});n++;var e=performance.now()-t}while(n<8&&e+e/n<(budget||2600));J.forEach(function(j){paint(j,n)});window.gemPasses=n;window.gemMs=performance.now()-t}
+})();
+`;
