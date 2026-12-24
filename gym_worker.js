@@ -153,8 +153,16 @@ async function handle(update, env) {
     await rememberChat(env, chatId, msg.from);
     const text = (msg.text || "").trim();
     // The welcome message has the menu. Anything else they sent (a lift, a run) still gets handled.
-    if ((await firstLook(env, chatId)) && /^\/(start|menu)/.test(text)) return;
+    if ((await firstLook(env, chatId)) && /^\/(start|menu)/.test(text)) return bottomBar(env, chatId, true);
     if (await isPaused(env, chatId)) return;
+    await bottomBar(env, chatId, /^\/(start|menu)/.test(text));
+    if (BAR[text]) {
+      await env.GYM.delete(`${chatId}:awaiting`);
+      const go = BAR[text];
+      if (go === "g_menu") return sendMenu(env, chatId, true);
+      if (go === "g_month") return sendCalendar(env, chatId, today().slice(0, 7));
+      return go === "y_home" ? admin(env, chatId, 0, go) : player(env, chatId, 0, go);
+    }
 
     if (text.startsWith("/")) {
       await env.GYM.delete(`${chatId}:awaiting`);
@@ -184,6 +192,8 @@ async function handle(update, env) {
   await firstLook(env, chatId);
   if (await isPaused(env, chatId)) return;
 
+  await bottomBar(env, chatId, false);
+  if (data === "g_menu") return sendMenu(env, chatId, true);
   if (data.startsWith("y_")) return admin(env, chatId, msgId, data);
   if (data.startsWith("z_")) return player(env, chatId, msgId, data);
 
@@ -199,6 +209,7 @@ async function handle(update, env) {
   if (data.startsWith("md_")) return startPicker(env, chatId, data.slice(3));
   if (data.startsWith("mt_")) return togglePicker(env, chatId, msgId, data.slice(3));
   if (data === "g_month") return sendCalendar(env, chatId, today().slice(0, 7));
+  if (data.startsWith("old_")) return sendCalendar(env, chatId, data.slice(4), chatId, false, true);
   if (data.startsWith("cal_")) return sendCalendar(env, chatId, data.slice(4));
   if (data === "g_fix") return showFixMenu(env, chatId);
   if (data.startsWith("del_")) {
@@ -878,7 +889,7 @@ async function handleAnswer(env, chatId, what, msg) {
 // ---------- calendar picture ----------
 
 // ownerId: whose gym log to draw. toChat: who receives it (different when viewing a friend).
-async function sendCalendar(env, ownerId, ym, toChat = ownerId, story = false) {
+async function sendCalendar(env, ownerId, ym, toChat = ownerId, story = false, classic = false) {
   const chatId = toChat;
   const friend = ownerId !== toChat;
   const days = await getJSON(env, `${ownerId}:days`, {});
@@ -921,6 +932,12 @@ async function sendCalendar(env, ownerId, ym, toChat = ownerId, story = false) {
   if (next <= today().slice(0, 7)) nav[0].push([`${MONTHS[+next.slice(5) - 1].slice(0, 3)} >`, calCb(next)]);
   if (friend) nav.push([[`${name}'s PRs`.slice(0, 40), `fp_${ownerId}`], ["Friends", "g_friends"]]);
   else nav.push(story ? [["Normal size", `cal_${ym}`], ["Menu", "g_menu"]] : [["Story size", `st_${ym}`], ["Menu", "g_menu"]]);
+
+  if (!friend) nav.splice(1, 0, [classic ? ["💎 Crystal look", `cal_${ym}`] : ["Classic look", `old_${ym}`]]);
+  if (!classic) {
+    const card = monthCard(who, calc(who), ym, { story });
+    return sendCard(env, chatId, card.html, card.h, caption, keyboard(nav));
+  }
 
   let png = null;
   const designed = env.CF_ACCOUNT_ID && env.CF_API_TOKEN;
@@ -1905,7 +1922,7 @@ const MAIN_MENU = [
   [["⚔️ Start today's quest", "z_quest"]],
   [["💎 My status", "z_status"], ["🏃 Log a run", "z_run"]],
   [["🏋️ Log a lift", "g_lift"], ["📅 This month", "g_month"]],
-  [["⚡ Challenge", "z_ch"], ["🏆 Discipline rewards", "z_rew"]],
+  [["⚡ Challenge", "z_ch"], ["🏆 Rewards", "z_rew"]],
   [["🛒 Shop", "z_shop"], ["👥 Friends", "g_friends"]],
   [["📈 Progress", "g_prog"], ["⚙️ More", "z_more"]],
 ];
@@ -2298,9 +2315,7 @@ async function shop(env, id, msgId, a, p, c) {
 
   if (cmd === "shop") {
     const g = p.game.reward;
-    return send(env, id, `<b>Shop</b>\nYou have <b>${num(c.coins)} coins</b>.\n\n💎 Crystal colours: from 1,500\n🛡️ Streak shield: ${PRICE.shield}. Covers one empty week, one a month\n🔄 Another quest: ${PRICE.swap}\n⚡ Send a friend a challenge: ${hasMaker(p, c) ? "free for you" : PRICE.challenge}\n🎯 ${g ? `${esc(g.name)}: ${num(Math.min(c.coins, g.price))} of ${num(g.price)}` : "My own reward: you choose what it is"}\n\nA workout or run pays 100, a challenge pays 50. XP and levels are never for sale.`, {
-      reply_markup: keyboard([[["💎 Colours", "z_cols"], ["✨ Mix a look", "z_mix"]], [["🛡️ Streak shield", "z_shield"], ["⚡ Send a challenge", "z_send"]], [["🎯 My own reward", "z_goal"]], [HOME]]),
-    });
+    return sendCard(env, id, shopCard(p, c), 1362, `<b>Shop</b>\nYou have <b>${num(c.coins)} coins</b>.\n\n💎 Crystal colours: from 1,500\n🛡️ Streak shield: ${PRICE.shield}. Covers one empty week, one a month\n🔄 Another quest: ${PRICE.swap}\n⚡ Send a friend a challenge: ${hasMaker(p, c) ? "free for you" : PRICE.challenge}\n🎯 ${g ? `${esc(g.name)}: ${num(Math.min(c.coins, g.price))} of ${num(g.price)}` : "My own reward: you choose what it is"}\n\nA workout or run pays 100, a challenge pays 50. XP and levels are never for sale.`, keyboard([[["💎 Colours", "z_cols"], ["✨ Mix a look", "z_mix"]], [["🛡️ Streak shield", "z_shield"], ["⚡ Send a challenge", "z_send"]], [["🎯 My own reward", "z_goal"]], [HOME]]));
   }
 
   if (cmd === "cols") {
@@ -3258,6 +3273,72 @@ async function yearText(env, id) {
   // Someone who started during the year gets a goal for the months they were here.
   const first = c.active.find((d) => d.startsWith(y)) || t, months = c.active.some((d) => d < `${y}-01-01`) ? 12 : 13 - +first.slice(5, 7);
   return `<b>${MONTHS[+ym.slice(5) - 1]}</b>\n${line(m, p.s.goal)} workouts${km(ym) ? `\n${km(ym)} km run` : ""}\n\n<b>${y}</b>\n${line(yr, p.s.goal * months)} workouts${km(y) ? `\n${km(y)} km run` : ""}\n\n<b>Level ${c.level}</b>\n${line(c.into, c.need)} XP\n\nWeekly streak: ${plural(weekStreak(p, c), "week")}`;
+}
+
+
+// ---------- month and shop pictures ----------
+
+function monthCard(p, c, ym, { story = false } = {}) {
+  const L = look(p, c), t = today(), isNow = ym === t.slice(0, 7), [y, m] = ym.split("-").map(Number);
+  const n = c.gym.filter((d) => d.startsWith(ym)).length, goal = p.s.goal, full = n >= goal;
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7, len = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const weeks = Math.ceil((lead + len) / 7), cellH = weeks === 6 ? 92 : 108;
+  let cells = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((x) => `<em>${x}</em>`).join("") + "<i></i>".repeat(lead);
+  let min = 0;
+  const count = {};
+  for (let d = 1; d <= len; d++) {
+    const k = `${ym}-${String(d).padStart(2, "0")}`, info = p.days[k] ? dayInfo(p.days[k]) : null, ran = c.runs[k], gym = info?.type === "gym";
+    if (gym) { min += info.minutes || 0; for (const x of info.muscles || []) count[x] = (count[x] || 0) + 1; }
+    const words = gym ? (info.muscles || []).slice(0, 2).map((x) => `<span>${esc(x).slice(0, 10)}</span>`).join("") || "<span>Gym</span>" : ran ? `<span>${ran.km ? `${ran.km} km` : "Cardio"}</span>` : info ? "<span>Rest</span>" : "";
+    cells += `<u class="${gym ? "y" : ran ? "r" : k > t ? "f" : ""}${k === t ? " td" : ""}"><b class="k">${d}</b>${words}</u>`;
+  }
+  const km = Math.round(p.runs.filter((r) => r.date.startsWith(ym)).reduce((a, r) => a + r.km, 0) * 10) / 10;
+  const top = Object.entries(count).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const box = [
+    min ? ["Time in the gym", fmtMinutes(min)] : ["Level", c.level],
+    km ? ["Running", `${km} km`] : ["All workouts", c.gym.length + p.prev],
+    ["Streak", plural(weekStreak(p, c), "week")],
+  ];
+  const segs = Math.min(goal, 31), off = story ? 130 : 0, gridTop = 490 + off, after = gridTop + 40 + weeks * (cellH + 8) + 26;
+  const h = story ? 1700 : after + 250;
+  const line = full ? "Goal reached. What a month!" : isNow ? `${plural(goal - n, "workout")} to your goal` : `Goal was ${goal}`;
+  return { h, html: page(h, `${canvas("g", 750, 205 + off, fit(L.kind, L.vals, 185, 185, true))}
+<div class="ab" style="left:48px;top:${44 + off}px"><div class="mu" style="font-size:34px">${esc(p.name).slice(0, 16)}, level ${c.level}</div><h1 style="margin-top:8px">${MONTHS[m - 1]} ${y}</h1>
+<div class="c" style="font-weight:800;font-size:170px;line-height:.8;margin:34px 0 0 -4px">${n}<span class="mu" style="font-size:84px;font-weight:700">/${goal}</span></div></div>
+<div class="ab" style="left:48px;right:48px;top:${372 + off}px"><div class="bar" style="grid-template-columns:repeat(${segs},1fr)">${Array.from({ length: segs }, (_, i) => `<u${i < n ? "" : ' class="o"'}></u>`).join("")}</div><div class="c au" style="font-weight:700;font-size:40px;line-height:1;margin-top:18px">${line}</div></div>
+<div class="ab cal" style="left:40px;right:40px;top:${gridTop}px">${cells}</div>
+<div class="ab" style="left:48px;right:48px;top:${after}px"><div class="w">${box.map((b) => `<div><small>${b[0]}</small><b class="k">${b[1]}</b></div>`).join("")}</div>
+${top.length ? `<div class="c" style="font-weight:600;font-size:34px;margin-top:22px;white-space:nowrap;overflow:hidden">${top.map(([k, v]) => `${esc(k).slice(0, 12)} <span class="au">${v}</span>`).join('<span style="display:inline-block;width:34px"></span>')}</div>` : ""}</div>`,
+  `.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}.cal em{font-size:26px;line-height:32px;color:#9CBBAE;text-align:center}.cal u{height:${cellH}px;border-radius:12px;text-decoration:none;background:#0D231E;color:#7FA294;padding:7px 10px;overflow:hidden}.cal b{display:block;font-weight:700;font-size:32px;line-height:1}.cal span{display:block;font-size:22px;line-height:1.12;white-space:nowrap}
+.cal .y{background:#1B7A5F;color:#fff}.cal .r{background:#154F6B;color:#fff}.cal .f{background:none;color:#44655A}.cal .td{outline:4px solid #F2C14E;outline-offset:-4px}
+.w{display:grid;grid-template-columns:1.15fr 1fr 1fr;border-top:2px solid #21463D;border-bottom:2px solid #21463D;padding:18px 0}.w div+div{border-left:2px solid #21463D;padding-left:28px}.w small{display:block;font-size:27px;color:#9CBBAE}.w b{font-weight:700;font-size:48px;line-height:1.15;white-space:nowrap}`,
+  [{ id: "g", ...L }], `radial-gradient(circle 620px at 742px ${235 + off}px,${COLOUR_BG[L.col]},#071311)`) };
+}
+
+function shopCard(p, c) {
+  const L = look(p, c), left = Object.keys(COLOURS).filter((k) => !owns(p, k)), star = left[0] || L.col, gems = [{ id: "g", ...L, col: star }];
+  const tiles = left.slice(1, 5).map((k) => { gems.push({ id: "s" + k, kind: L.kind, col: k, vals: L.vals, gold: 0 }); return `<div><canvas id="s${k}" width="196" height="196" style="position:static;display:block;margin:0 auto"></canvas><b class="k">${COLOURS[k].n}</b><span class="c">${coin(28)} ${num(COLOURS[k].p)}</span></div>`; }).join("");
+  const miss = COLOURS[star].p - c.coins, g = p.game.reward;
+  const row = (a, b, price) => `<div class="r ln"><div><b class="k">${a}</b><span>${b}</span></div><em class="k">${price}</em></div>`;
+  const pr = (n) => `${coin(34)} ${num(n)}`;
+  return page(1362, `${canvas("g", 706, 270, fit(L.kind, L.vals, 250, 215, true))}<div class="ab" style="left:48px;top:44px"><h1>Shop</h1><div class="c" style="font-weight:700;font-size:48px;margin-top:12px">${coin(42, true, "margin:-6px 12px 0 0")}${num(c.coins)}</div></div>
+<div class="ab" style="left:48px;top:290px"><div class="c" style="font-weight:700;font-size:58px;line-height:1">${COLOURS[star].n} crystal</div>${left.length ? `<div class="c au" style="font-weight:700;font-size:42px;margin-top:10px">${pr(COLOURS[star].p)}</div><div style="font-size:31px;margin-top:6px">${miss > 0 ? `${plural(Math.ceil(miss / 100), "workout")} away` : "You can buy it now"}</div>` : `<div style="font-size:31px;margin-top:10px">You own every colour</div>`}</div>
+<div class="ab tl" style="left:30px;right:30px;top:525px">${tiles}</div>
+<div class="ab" style="left:48px;right:48px;top:825px">${row("Streak shield", "Covers one empty week, one a month", pr(PRICE.shield))}${row("Another quest", "Swap today's workout", pr(PRICE.swap))}${row("Send a challenge", "Surprise a friend", hasMaker(p, c) ? "Free" : pr(PRICE.challenge))}${row(g ? esc(g.name).slice(0, 24) : "My own reward", g ? "Your own reward" : "Pick something real and save for it", g ? `${num(Math.min(c.coins, g.price))} of ${num(g.price)}` : "You decide")}</div>`,
+  `.tl{display:grid;grid-template-columns:repeat(4,1fr);text-align:center}.tl b{display:block;font-weight:700;font-size:38px;line-height:1.1}.tl span{font-weight:700;font-size:33px;color:#C2DDD0}.r{display:flex;justify-content:space-between;align-items:center;padding:19px 0}.r b{display:block;font-weight:700;font-size:41px;line-height:1.1}.r span{font-size:28px;color:#9CBBAE}.r em{font-weight:700;font-size:42px;color:#F2C14E;white-space:nowrap}`,
+  gems, `radial-gradient(circle 560px at 706px 270px,${COLOUR_BG[star]},#071311)`);
+}
+
+// ---------- buttons that stay under the message box ----------
+
+const BAR = { "⚔️ Train": "z_quest", "💎 Status": "z_status", "📅 Month": "g_month", "🏃 Run": "z_run", "🛒 Shop": "z_shop", "🏠 Menu": "g_menu", "🛠 Admin": "y_home" };
+
+async function bottomBar(env, id, force) {
+  if (!force && (await env.GYM.get(`${id}:bar`))) return;
+  await env.GYM.put(`${id}:bar`, "1");
+  const T = Object.keys(BAR), rows = [T.slice(0, 3), T.slice(3, 6)];
+  if (await isAdmin(env, id)) rows.push([T[6]]);
+  return send(env, id, "Your quick buttons are at the bottom.", { reply_markup: { keyboard: rows.map((r) => r.map((text) => ({ text }))), resize_keyboard: true, is_persistent: true } });
 }
 
 // Draws the crystals inside the picture page. 
