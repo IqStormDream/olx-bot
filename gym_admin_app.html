@@ -1,37 +1,38 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Gym admin</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@600;700;800&family=Sofia+Sans+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root{--ink:#0B2A22;--mut:#4C6A60;--bg:#EDF3EE;--card:#fff;--line:#CFDDD4;--green:#177A5C;--deep:#071311;--gold:#F2C14E;--red:#B5371B;--soft:#DCE7E0;--bot:max(var(--tg-safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px))}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html,body{background:var(--bg)}body{color:var(--ink);font:400 17px/1.4 'Saira Semi Condensed',system-ui,sans-serif;padding-bottom:calc(84px + var(--bot));min-height:100vh}
+html,body{background:var(--bg)}body{color:var(--ink);font:400 17px/1.4 'Saira Semi Condensed','Sofia Sans Semi Condensed',system-ui,sans-serif;padding-bottom:calc(84px + var(--bot));min-height:100vh}
 button,input,textarea{font:inherit;color:inherit;border:0;background:none;border-radius:0}button{cursor:pointer;text-align:inherit}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--green);outline-offset:2px}
-h1,h2,h3,.c{font-family:'Saira Condensed',system-ui,sans-serif}h1{font-weight:800;font-size:38px;line-height:1}h2{font-weight:700;font-size:24px;line-height:1.1;margin:26px 0 10px}
+h1,h2,h3,.c{font-family:'Saira Condensed','Sofia Sans Extra Condensed',system-ui,sans-serif}h1{font-weight:800;font-size:38px;line-height:1}h2{font-weight:700;font-size:24px;line-height:1.1;margin:26px 0 10px}
 .wrap{max-width:560px;margin:0 auto;padding:0 16px}.mut{color:var(--mut)}.small{font-size:15px}
 .hero{background:var(--deep);color:#EEF7F0;padding:calc(20px + var(--tg-content-safe-area-inset-top,0px)) 0 16px}.hero .mut{color:#9CBBAE}
 .wall{display:flex;gap:4px;overflow-x:auto;margin:14px -16px 0;padding:0 12px;scrollbar-width:none}.wall::-webkit-scrollbar{display:none}
 .wall button{flex:0 0 82px;text-align:center;font-size:14px;color:#C2DDD0;position:relative;padding-bottom:4px}.wall img{width:78px;height:78px;display:block;margin:0 auto}.wall .off img{filter:grayscale(1) brightness(.6)}
 .dot{position:absolute;right:12px;top:6px;width:11px;height:11px;border-radius:50%;background:#FF5A36}
-.nums{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-bottom:1px solid var(--line)}.nums button{padding:14px 4px 12px 12px;min-width:0}.nums button+button{border-left:1px solid var(--line)}.nums b{display:block;font:800 36px/1 'Saira Condensed',system-ui,sans-serif}.nums span{font-size:15px;color:var(--mut);white-space:nowrap}
-.row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}.row>div{flex:1;min-width:0}.row b{display:block;font:700 21px/1.15 'Saira Condensed',system-ui,sans-serif}.row span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}.row img{width:54px;height:54px;flex:none}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-bottom:1px solid var(--line)}.nums button{padding:14px 4px 12px 12px;min-width:0}.nums button+button{border-left:1px solid var(--line)}.nums b{display:block;font:800 36px/1 'Saira Condensed','Sofia Sans Extra Condensed',system-ui,sans-serif}.nums span{display:block;font-size:15px;line-height:1.15;color:var(--mut)}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}.row>div{flex:1;min-width:0}.row b{display:block;font:700 21px/1.15 'Saira Condensed','Sofia Sans Extra Condensed',system-ui,sans-serif}.row span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}.row img{width:54px;height:54px;flex:none}
 .btn{background:var(--green);color:#fff;font-weight:600;border-radius:12px;min-height:44px;padding:9px 16px;text-align:center;white-space:nowrap}.btn.alt{background:var(--soft);color:var(--ink)}.btn.bad{background:#F6D3C8;color:#7A1F0B}.btn.big{display:block;width:100%;min-height:54px;font-size:19px;white-space:normal;margin-top:14px}.btn:disabled{background:var(--soft);color:#5F7A70}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:var(--card);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:8px 13px;font-weight:500}.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .chip i{display:inline-block;width:14px;height:14px;transform:rotate(45deg);margin:0 9px 0 3px;vertical-align:-1px}
 .in{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;min-height:48px;font-size:17px}textarea.in{min-height:88px;resize:vertical;display:block}
-.bars{display:grid;grid-template-columns:repeat(14,1fr);gap:5px;align-items:end;height:110px}.bars div{text-align:center;font-size:12px;color:var(--mut)}.bars u{display:block;border-radius:5px;background:#A9CDBC;margin-bottom:4px}.bars .w u{background:var(--green)}.bars .t u{background:#E0A526}.bars b{font:700 16px/1.1 'Saira Condensed',sans-serif;color:var(--ink);display:block}
+.bars{display:grid;grid-template-columns:repeat(14,1fr);gap:5px;align-items:end;height:110px}.bars div{text-align:center;font-size:12px;color:var(--mut)}.bars u{display:block;border-radius:5px;background:#A9CDBC;margin-bottom:4px}.bars .w u{background:var(--green)}.bars .t u{background:#E0A526}.bars b{font:700 16px/1.1 'Saira Condensed','Sofia Sans Extra Condensed',sans-serif;color:var(--ink);display:block}
 .sw{position:relative;flex:none;width:52px;height:32px;border-radius:16px;background:#B4C6BC;transition:background .15s}.sw:after{content:"";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}.sw.on{background:var(--green)}.sw.on:after{transform:translateX(20px)}
-.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.cal em{font-style:normal;font-size:13px;color:var(--mut)}.cal button,.cal u{display:block;text-decoration:none;font:600 17px/40px 'Saira Condensed',sans-serif;height:40px;border-radius:8px;background:var(--soft);color:#5F7A70;text-align:center;width:100%}.cal .y{background:var(--green);color:#fff}.cal .r{background:#154F6B;color:#fff}.cal .f{background:none;color:#93ABA0}.cal .td{box-shadow:inset 0 0 0 2.5px var(--ink)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.cal em{font-style:normal;font-size:13px;color:var(--mut)}.cal button,.cal u{display:block;text-decoration:none;font:600 17px/40px 'Saira Condensed','Sofia Sans Extra Condensed',sans-serif;height:40px;border-radius:8px;background:var(--soft);color:#5F7A70;text-align:center;width:100%}.cal .y{background:var(--green);color:#fff}.cal .r{background:#154F6B;color:#fff}.cal .f{background:none;color:#93ABA0}.cal .td{box-shadow:inset 0 0 0 2.5px var(--ink)}
 .tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--bot);z-index:5}.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}.tabs button{padding:9px 0 8px;text-align:center;font-size:14px;font-weight:500;color:var(--mut)}.tabs svg{display:block;margin:0 auto 1px;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.tabs .on{color:var(--green);font-weight:600}
 .shade{position:fixed;inset:0;background:#071311b0;z-index:9;display:flex;align-items:flex-end}.sheet{background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:20px 20px 0 0;padding:24px 18px calc(18px + var(--bot))}.sheet h2{margin:0 0 8px;font-size:28px}.sheet p{white-space:pre-line;overflow-wrap:anywhere}
 .toast{position:fixed;left:16px;right:16px;bottom:calc(92px + var(--bot));background:var(--ink);color:#fff;border-radius:12px;padding:13px 16px;z-index:12;max-width:528px;margin:0 auto;font-weight:500}.toast.err{background:#7A1F0B}
-.gold{background:var(--gold);border-radius:18px;text-align:center;padding:22px 16px;margin-top:14px}.gold b{display:block;font:800 74px/.95 'Saira Condensed',sans-serif}.gold strong{font:700 26px/1 'Saira Condensed',sans-serif;display:block}
+.gold{background:var(--gold);border-radius:18px;text-align:center;padding:22px 16px;margin-top:14px}.gold b{display:block;font:800 74px/.95 'Saira Condensed','Sofia Sans Extra Condensed',sans-serif}.gold strong{font:700 26px/1 'Saira Condensed','Sofia Sans Extra Condensed',sans-serif;display:block}
 .price{width:108px;text-align:right;font-weight:600}.head{display:flex;align-items:center;gap:8px;position:relative}.head img{width:128px;height:128px;margin:-8px -8px -8px auto;flex:none}
 .back{color:#C2DDD0;font-weight:500;padding:6px 12px 10px 0}.save{position:sticky;bottom:calc(78px + var(--bot));background:linear-gradient(#EDF3EE00,var(--bg) 30%);padding:16px 0 8px}.save .btn{margin:0}
 .mid{padding:80px 24px;text-align:center}@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><div id="app"><div class="mid mut">Loading</div></div>
 <script>/*CRYSTALS*/</script>
+<script>/*LANG*/</script>
 <script>
 const tg = window.Telegram && Telegram.WebApp, $ = (q) => document.querySelector(q), esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ","), pl = (n, w) => `${num(n)} ${w}${n === 1 ? "" : "s"}`, ppl = (n) => (n === 1 ? "1 person" : `${n} people`);
@@ -52,6 +53,7 @@ async function call(b, quiet) {
   try { r = await (await fetch("app/api", { method: "POST", headers: { "content-type": "application/json", "x-init": (tg && tg.initData) || "" }, body: JSON.stringify(b) })).json(); }
   catch { r = { error: "No connection. Nothing was changed, or it may still arrive. Check before you try again." }; }
   busy = false; document.body.style.cursor = "";
+  if (r.data) setLG(r.data.lang);
   if (r.data) D = r.data;
   if (r.error && !D) { $("#app").innerHTML = `<div class="mid"><h1>Can't open this</h1><p class="mut" style="margin-top:12px">${esc(r.error)}<br>Open it from the Admin button in the bot.</p></div>`; return false; }
   draw(true);
@@ -98,7 +100,7 @@ function today() {
 <div class="wall">${[...D.people].sort((a, b) => b.n7 - a.n7 || b.level - a.level).slice(0, 40).map((p) => `<button data-p="${p.id}">${gem(p)}${esc(p.name).slice(0, 14)}${p.fast.length ? '<i class="dot"></i>' : ""}</button>`).join("")}</div></div></div>
 <div class="nums">${[["all", "Total", ""], ["active", "Active", "var(--green)"], ["grind", "Grinding", "#96680A"], ["fast", "Too fast", "var(--red)"]].map(([g, t, c]) => `<button data-f="${g}"><b style="color:${c}">${n(g)}</b><span>${t}</span></button>`).join("")}</div>
 <div class="wrap"><h2>Needs you</h2>${need.length ? need.map((x) => `<div class="row"><div${x[3] ? ` data-p="${x[3]}"` : ""}><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>${x[2]}</div>`).join("") : `<p class="mut">Nothing right now.</p>`}
-<h2>${pl(D.wk, "workout")} this week${diff ? `, ${Math.abs(diff)} ${diff > 0 ? "more" : "fewer"} than last` : ""}</h2><div class="bars">${D.chart.map((x) => `<div class="${x.d === D.today ? "t" : x.d >= D.week ? "w" : ""}"><b>${x.n || ""}</b><u style="height:${Math.max(3, Math.round((x.n / top) * 62))}px"></u>${"SMTWTFS"[new Date(x.d + "T00:00Z").getUTCDay()]}</div>`).join("")}</div>
+<h2>${pl(D.wk, "workout")} this week${diff ? `, ${Math.abs(diff)} ${diff > 0 ? "more" : "fewer"} than last` : ""}</h2><div class="bars">${D.chart.map((x) => `<div class="${x.d === D.today ? "t" : x.d >= D.week ? "w" : ""}"><b>${x.n || ""}</b><u style="height:${Math.max(3, Math.round((x.n / top) * 62))}px"></u>${TALK.T("Sun Mon Tue Wed Thu Fri Sat".split(" ")[new Date(x.d + "T00:00Z").getUTCDay()], LG).slice(0, 2)}</div>`).join("")}</div>
 <h2>Settings</h2><div class="row"><div><b>Evening message</b><span>At 21:30: who trained, who stopped, who was too fast</span></div><button class="sw ${D.evening ? "on" : ""}" role="switch" aria-checked="${D.evening}" aria-label="Evening message" data-a='{"a":"evening","on":${!D.evening}}'></button></div>
 <div style="padding:14px 0"><b class="c" style="font-weight:700;font-size:21px">Too fast means under</b><div class="mut small" style="margin-bottom:10px">For 20 push-ups. Longer challenges get more time.</div><div class="chips">${[5, 10, 15, 20].map((v) => `<button class="chip ${D.limit === v ? "on" : ""}" data-a='{"a":"limit","v":${v}}'>${v} sec</button>`).join("")}</div></div>
 <h2>What you changed</h2>${D.undo ? `<button class="btn alt" data-a='{"a":"undo"}' style="margin-bottom:8px">Undo last removal</button>` : ""}${D.log.length ? D.log.map((l) => `<div class="small" style="padding:7px 0;border-bottom:1px solid var(--line)"><span class="mut">${esc(nice(l.t.slice(0, 10)))}, ${esc(l.t.slice(11))}</span><br>${esc(l.x)}</div>`).join("") : `<p class="mut">Nothing yet.</p>`}</div>`;
@@ -221,5 +223,6 @@ document.addEventListener("click", (e) => {
   if ("save" in d) { const out = {}; for (const k in prices) { const t = String(prices[k]).replace(/[ ,]/g, ""); if (!/^\d{1,6}$/.test(t) || +t > 100000) return toast("Prices go from 0 to 100,000.", true); out[k] = +t; } if (!Object.keys(out).length) return toast("Nothing changed."); return call({ a: "prices", prices: out }).then((ok) => { if (ok) { prices = {}; draw(true); } }); }
 });
 if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#071311"); tg.setBackgroundColor("#EDF3EE"); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {} tg.BackButton && tg.BackButton.onClick(back); }
+$("#app").innerHTML = $("#app").innerHTML;
 call({ a: "home" }, true);
 </script></body></html>

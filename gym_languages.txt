@@ -1,0 +1,1332 @@
+before the bot ## до бота ## botdan oldin
+Chest ## Грудь ## Ko‘krak
+Back ## Спина ## Orqa
+Legs ## Ноги ## Oyoq
+Shoulders ## Плечи ## Yelka
+Biceps ## Бицепс ## Biseps
+Triceps ## Трицепс ## Triseps
+Traps ## Трапеции ## Trapetsiya
+Abs ## Пресс ## Press
+bench ## жим лёжа ## yotib jim
+squat ## присед ## o‘tirib-turish
+deadlift ## становая тяга ## stanovaya tyaga
+bench {n} {m} ## жим {n} {m} ## jim {n} {m}
+bench {n}x{m} ## жим {n}x{m} ## jim {n}x{m}
+squat {n} {m} ## присед {n} {m} ## prised {n} {m}
+run {n} {m} ## бег {n} {m} ## yugurish {n} {m}
+run {n} ## бег {n} ## yugurish {n}
+cardio {n} ## кардио {n} ## kardio {n}
+Hit {n} workouts ## Сделать {n} тренировок ## {n} ta mashg‘ulot qilish
+Build more muscle ## Набрать мышцы ## Mushak yig‘ish
+Get visible abs ## Увидеть кубики пресса ## Press kubiklarini chiqarish
+Increase bench to {n} kg ## Поднять жим до {n} кг ## Jimni {n} kg ga yetkazish
+Sun ## Вс ## Yak
+Mon ## Пн ## Dush
+Tue ## Вт ## Sesh
+Wed ## Ср ## Chor
+Thu ## Чт ## Pay
+Fri ## Пт ## Jum
+Sat ## Сб ## Shan
+Purple ## Фиолетовый ## Binafsha
+Blue ## Синий ## Ko‘k
+Red ## Красный ## Qizil
+Green ## Зелёный ## Yashil
+Gold ## Золотой ## Tilla
+Silver ## Серебряный ## Kumush
+January ## Январь ## Yanvar
+February ## Февраль ## Fevral
+March ## Март ## Mart
+April ## Апрель ## Aprel
+May ## Май ## May
+June ## Июнь ## Iyun
+July ## Июль ## Iyul
+August ## Август ## Avgust
+September ## Сентябрь ## Sentabr
+October ## Октябрь ## Oktabr
+November ## Ноябрь ## Noyabr
+December ## Декабрь ## Dekabr
+Jan ## Янв ## Yan
+Feb ## Фев ## Fev
+Mar ## Мар ## Mar
+Apr ## Апр ## Apr
+Jun ## Июн ## Iyn
+Jul ## Июл ## Iyl
+Aug ## Авг ## Avg
+Sep ## Сен ## Sen
+Oct ## Окт ## Okt
+Nov ## Ноя ## Noy
+Dec ## Дек ## Dek
+{n} Jan ## {n} янв ## {n}-yan
+{n} Feb ## {n} фев ## {n}-fev
+{n} Mar ## {n} мар ## {n}-mar
+{n} Apr ## {n} апр ## {n}-apr
+{n} May ## {n} мая ## {n}-may
+{n} Jun ## {n} июн ## {n}-iyn
+{n} Jul ## {n} июл ## {n}-iyl
+{n} Aug ## {n} авг ## {n}-avg
+{n} Sep ## {n} сен ## {n}-sen
+{n} Oct ## {n} окт ## {n}-okt
+{n} Nov ## {n} ноя ## {n}-noy
+{n} Dec ## {n} дек ## {n}-dek
+{n} January ## {n} января ## {n}-yanvar
+{n} February ## {n} февраля ## {n}-fevral
+{n} March ## {n} марта ## {n}-mart
+{n} April ## {n} апреля ## {n}-aprel
+{n} June ## {n} июня ## {n}-iyun
+{n} July ## {n} июля ## {n}-iyul
+{n} August ## {n} августа ## {n}-avgust
+{n} September ## {n} сентября ## {n}-sentabr
+{n} October ## {n} октября ## {n}-oktabr
+{n} November ## {n} ноября ## {n}-noyabr
+{n} December ## {n} декабря ## {n}-dekabr
+{n} workout(s) ## {n} {n:тренировка,тренировки,тренировок} ## {n} ta mashg‘ulot
+{n} day(s) ## {n} {n:день,дня,дней} ## {n} kun
+{n} week(s) ## {n} {n:неделя,недели,недель} ## {n} hafta
+{n} coin(s) ## {n} {n:монета,монеты,монет} ## {n} tanga
+{n} point(s) ## {n} {n:очко,очка,очков} ## {n} ball
+{n} photo(s) ## {n} фото ## {n} ta rasm
+{n} run(s) ## {n} {n:пробежка,пробежки,пробежек} ## {n} ta yugurish
+{n} person ## {n} человек ## {n} kishi
+{n} people ## {n} {n:человек,человека,человек} ## {n} kishi
+{n} second(s) ## {n} {n:секунда,секунды,секунд} ## {n} soniya
+{n} time(s) ## {n} {n:раз,раза,раз} ## {n} marta
+{n} training day(s) ## тренировочных дней: {n} ## {n} mashg‘ulot kuni
+{n} session(s) ## {n} {n:тренировка,тренировки,тренировок} ## {n} ta mashg‘ulot
+{n} shield(s) ## {n} {n:щит,щита,щитов} ## {n} ta qalqon
+{n} challenge(s) ## {n} {n:испытание,испытания,испытаний} ## {n} ta sinov
+{n} friend(s) ## {n} {n:друг,друга,друзей} ## {n} do‘st
+{n} member(s) ## {n} {n:участник,участника,участников} ## {n} a’zo
+{n} min ## {n} мин ## {n} daq
+{n} h ## {n} ч ## {n} soat
+{n} h {m} min ## {n} ч {m} мин ## {n} soat {m} daq
+{n}h ## {n} ч ## {n} soat
+{n}h {m}m ## {n} ч {m} мин ## {n} soat {m} daq
+{n}h {m}m in gym ## {n} ч ## {n} soat
+{n}m ## {n} мин ## {n} daq
+{n} km ## {n} км ## {n} km
+{n} kg ## {n} кг ## {n} kg
+{n} kg x {m} ## {n} кг x {m} ## {n} kg x {m}
+{n} XP ## {n} XP ## {n} XP
+{n} coins ## {n} {n:монета,монеты,монет} ## {n} tanga
+Gym days ## Дни тренировок ## Mashg‘ulot kunlari
+Monthly goal ## Цель на месяц ## Oylik maqsad
+Goals list ## Список целей ## Maqsadlar ro‘yxati
+Muscle groups ## Группы мышц ## Mushak guruhlari
+Notes ## Заметки ## Eslatmalar
+Title and motto ## Заголовок и девиз ## Sarlavha va shior
+Color ## Цвет ## Rang
+Places ## Места ## Joylar
+Side picture ## Картинка сбоку ## Yon rasm
+Auto check-in (iPhone) ## Автоотметка (iPhone) ## Avtobelgi (iPhone)
+Notifications ## Уведомления ## Bildirishnomalar
+Gym ## Зал ## Zal
+Did you train today? ## Ты сегодня тренировался? ## Bugun mashg‘ulot qildingizmi?
+Yes, I trained ## Да, тренировался ## Ha, qildim
+Rest day ## День отдыха ## Dam olish kuni
+Trained today ## Тренировался сегодня ## Bugun mashq qildim
+Menu ## Меню ## Menyu
+You're the admin. Send /admin to open your panel. ## Ты админ. Отправь /admin, чтобы открыть панель. ## Siz adminsiz. Panelni ochish uchun /admin yuboring.
+Your account is paused. Your progress is safe. Write to Perfecto if you want to come back. ## Твой аккаунт на паузе. Прогресс сохранён. Напиши Perfecto, если хочешь вернуться. ## Akkauntingiz pauzada. Natijalaringiz saqlangan. Qaytmoqchi bo‘lsangiz, Perfecto‘ga yozing.
+What did you train {x}? Pick up to 3, then Done. ## Что тренировал ({x})? Выбери до 3 групп и нажми «Готово». ## Nima mashq qildingiz ({x})? 3 tagacha tanlang va «Tayyor»ni bosing.
+What did you train today? Pick up to 3, then Done. ## Что тренировал сегодня? Выбери до 3 групп и нажми «Готово». ## Bugun nima mashq qildingiz? 3 tagacha tanlang va «Tayyor»ni bosing.
+What did you train? Pick up to 3, then Done. ## Что тренировал? Выбери до 3 групп и нажми «Готово». ## Nima mashq qildingiz? 3 tagacha tanlang va «Tayyor»ni bosing.
+Done ## Готово ## Tayyor
+Skip muscles ## Без мышц ## Mushaksiz
+Where did you train? ## Где тренировался? ## Qayerda mashq qildingiz?
+You can pick up to 3 muscle groups per day. Untick one first. ## Можно выбрать до 3 групп мышц в день. Сначала убери одну. ## Kuniga 3 tagacha mushak guruhi. Avval bittasini olib tashlang.
+New place ## Новое место ## Yangi joy
+Skip ## Пропустить ## O‘tkazib yuborish
+Send the name of the place, for example ## Отправь название места, например ## Joy nomini yuboring, masalan
+I'll remember it for next time. ## Я запомню его на следующий раз. ## Keyingi safar uchun eslab qolaman.
+Logged {x} as a gym day (Gym) ## Записал: {x}, тренировка ## Yozildi: {x}, mashg‘ulot
+Logged {x} as a gym day ({y}) at {u} ## Записал тренировку: {x}, {y}, {u} ## Mashg‘ulot yozildi: {x}, {y}, {u}
+Logged {x} as a gym day at {u} ## Записал тренировку: {x}, {u} ## Mashg‘ulot yozildi: {x}, {u}
+Logged {x} as a gym day ({y}) ## Записал тренировку: {x}, {y} ## Mashg‘ulot yozildi: {x}, {y}
+Logged {x} as a gym day ## Записал тренировку: {x} ## Mashg‘ulot yozildi: {x}
+This month: {x} ## В этом месяце: {x} ## Shu oyda: {x}
+This week: {x} ## На этой неделе: {x} ## Shu haftada: {x}
+Weekly streak: {x} in a row ## Серия недель подряд: {x} ## Ketma-ket haftalar: {x}
+Weekly streak: {x} ## Серия: {x} ## Seriya: {x}
+Checked in at {u} ({x}). Have a good session. ## Отметка: {u} ({x}). Хорошей тренировки. ## Belgilandi: {u} ({x}). Yaxshi mashg‘ulot tilayman.
+You were near {u} for {n} min. Not counted as a workout. ## Ты был рядом с {u} {n} мин. Тренировкой не считаю. ## Siz {u} yonida {n} daq bo‘ldingiz. Mashg‘ulot deb hisoblanmadi.
+Your check-in at {u} lasted over 5 hours, so I didn't count it (probably a missed exit). Log the day by hand if you trained. ## Отметка в {u} длилась больше 5 часов, поэтому я её не засчитал (наверное, пропущен выход). Если тренировался, запиши день вручную. ## {u} dagi belgi 5 soatdan oshdi, shuning uchun hisoblamadim (chiqish qolib ketgan bo‘lsa kerak). Mashq qilgan bo‘lsangiz, kunni o‘zingiz yozing.
+Session at {u}: ## Тренировка в {u}: ## {u} dagi mashg‘ulot:
+Logged as a gym day. ## Записал как тренировку. ## Mashg‘ulot sifatida yozildi.
+Your check-in at {u} from {x} was never closed, so I removed it. If you trained, log the day from the menu. ## Отметка в {u} за {x} не была закрыта, я её убрал. Если тренировался, запиши день через меню. ## {u} dagi {x} belgisi yopilmagan edi, o‘chirdim. Mashq qilgan bo‘lsangiz, menyudan yozing.
+Still at {u}? You checked in at {x}, {y} ago. If you already left, tell me when. ## Ещё в {u}? Ты отметился в {x}, {y} назад. Если уже ушёл, скажи когда. ## Hali ham {u} dasizmi? {x} da belgilangansiz, {y} oldin. Ketgan bo‘lsangiz, qachonligini ayting.
+Left just now ## Ушёл только что ## Hozir chiqdim
+{n} min ago ## {n} мин назад ## {n} daq oldin
+{n} hour ago ## {n} час назад ## {n} soat oldin
+Still training ## Ещё тренируюсь ## Hali mashqdaman
+Not a workout ## Это не тренировка ## Mashg‘ulot emas
+This check-in is already closed. ## Эта отметка уже закрыта. ## Bu belgi yopilgan.
+Okay, keep going. I'll ask again in an hour. ## Хорошо, продолжай. Спрошу снова через час. ## Yaxshi, davom eting. Bir soatdan keyin yana so‘rayman.
+Okay, not counted. ## Хорошо, не считаю. ## Yaxshi, hisoblanmadi.
+Left at {x}. ## Ушёл в {x}. ## {x} da chiqdi.
+Which day did you train but forget to log? ## В какой день ты тренировался, но забыл записать? ## Qaysi kuni mashq qilib, yozishni unutdingiz?
+Rest day logged. Recover well. ## День отдыха записан. Восстанавливайся. ## Dam olish kuni yozildi. Yaxshi dam oling.
+Send your top set like this: ## Отправь лучший подход вот так: ## Eng yaxshi yondashuvni shunday yuboring:
+(exercise, kg, reps). Also works: ## (упражнение, кг, повторы). Можно и так: ## (mashq, kg, takror). Yoki shunday:
+(exercise, kg, reps) ## (упражнение, кг, повторы) ## (mashq, kg, takror)
+Also works ## Можно и так ## Yoki shunday
+I'll tell you if it's a new personal record. ## Я скажу, если это новый рекорд. ## Yangi rekord bo‘lsa, aytaman.
+No lifts logged yet. Tap 'Log a lift' to start. ## Подходов пока нет. Нажми «Записать подход». ## Hali yondashuv yo‘q. «Yondashuv yozish»ni bosing.
+Personal records ## Личные рекорды ## Shaxsiy rekordlar
+{x}: {n} kg x {m} ({y}) ## {x}: {n} кг x {m} ({y}) ## {x}: {n} kg x {m} ({y})
+{x}: {n} kg x {m} ## {x}: {n} кг x {m} ## {x}: {n} kg x {m}
+{x} {n} kg x {m} ## {x} {n} кг x {m} ## {x} {n} kg x {m}
+Unknown action. ## Неизвестное действие. ## Noma’lum amal.
+Saved: {x} ## Сохранено: {x} ## Saqlandi: {x}
+New PR! ## Новый рекорд! ## Yangi rekord!
+Previous best: {x} ## Прошлый рекорд: {x} ## Oldingi rekord: {x}
+First entry for this lift, so it's your PR for now. ## Первая запись этого упражнения, так что пока это твой рекорд. ## Bu mashqning birinchi yozuvi, hozircha rekordingiz shu.
+Your PR is {x} ## Твой рекорд: {x} ## Rekordingiz: {x}
+Remove last lift ## Убрать последний подход ## Oxirgi yondashuvni o‘chirish
+Tap a day to remove it, or remove the last lift you sent. ## Нажми на день, чтобы убрать его, или убери последний подход. ## O‘chirish uchun kunni bosing yoki oxirgi yondashuvni o‘chiring.
+To change the muscles of a day, use 'Add a missed day' or 'Trained today' again. ## Чтобы поменять мышцы, снова нажми «Добавить пропущенный день» или «Тренировался сегодня». ## Mushaklarni o‘zgartirish uchun «Qolgan kunni qo‘shish» yoki «Bugun mashq qildim»ni qayta bosing.
+No days logged yet. You can still remove the last lift. ## Дней пока нет. Последний подход можно убрать. ## Hali kunlar yo‘q. Oxirgi yondashuvni o‘chirish mumkin.
+{x} wasn't logged. ## {x}: записи не было. ## {x}: yozuv yo‘q edi.
+Removed {x}. This month now: {y}. ## Убрал {x}. Теперь в этом месяце: {y}. ## {x} o‘chirildi. Endi shu oyda: {y}.
+No lifts to remove. ## Убирать нечего. ## O‘chiradigan yondashuv yo‘q.
+Removed: {x} ## Убрано: {x} ## O‘chirildi: {x}
+Send your monthly workout goal as a number, for example ## Отправь цель тренировок на месяц числом, например ## Oylik mashg‘ulot maqsadini raqam bilan yuboring, masalan
+Send the new goal, for example ## Отправь новую цель, например ## Yangi maqsadni yuboring, masalan
+Bench 100 kg by March ## Жим 100 кг к марту ## Martgacha 100 kg jim
+Send the name of the muscle group to add, for example ## Отправь название группы мышц, например ## Mushak guruhi nomini yuboring, masalan
+Glutes ## Ягодицы ## Dumba
+Send the name of the place to add, for example ## Отправь название места, например ## Joy nomini yuboring, masalan
+Send the note for this month. It shows in the Notes box on the calendar. ## Отправь заметку на этот месяц. Она появится в блоке «Заметки» на календаре. ## Shu oy uchun eslatma yuboring. U kalendardagi «Eslatmalar»da chiqadi.
+Send the new title (top of the picture), for example ## Отправь новый заголовок (верх картинки), например ## Yangi sarlavhani yuboring (rasm tepasi), masalan
+Send the new line under the title, for example ## Отправь новую строку под заголовком, например ## Sarlavha ostidagi qatorni yuboring, masalan
+Send the new motto (bottom left). Use a new line to split it in two. ## Отправь новый девиз (внизу слева). Перенос строки разделит его на две. ## Yangi shiorni yuboring (pastda chapda). Ikki qator uchun yangi qatordan yozing.
+Send me a picture now. It goes on the top left of the calendar. ## Отправь картинку. Она встанет вверху слева на календаре. ## Rasm yuboring. U kalendarning chap tepasida turadi.
+Or send /cancel. ## Или отправь /cancel. ## Yoki /cancel yuboring.
+Or /cancel. ## Или /cancel. ## Yoki /cancel.
+Settings ## Настройки ## Sozlamalar
+Monthly goal: {x} ## Цель на месяц: {x} ## Oylik maqsad: {x}
+Color: {x} ## Цвет: {x} ## Rang: {x}
+Side picture: {x} ## Картинка сбоку: {x} ## Yon rasm: {x}
+your photo ## твоё фото ## sizning rasmingiz
+character ## персонаж ## qahramon
+off ## выкл ## o‘chiq
+on ## вкл ## yoniq
+none ## нет ## yo‘q
+Current note: {u} ## Сейчас: {u} ## Hozirgi: {u}
+Clear note ## Удалить заметку ## Eslatmani o‘chirish
+Note cleared. ## Заметка удалена. ## Eslatma o‘chirildi.
+Title: ## Заголовок: ## Sarlavha:
+Line under title: ## Строка под заголовком: ## Sarlavha osti:
+Motto: ## Девиз: ## Shior:
+Change title ## Изменить заголовок ## Sarlavhani o‘zgartirish
+Change line ## Изменить строку ## Qatorni o‘zgartirish
+Change motto ## Изменить девиз ## Shiorni o‘zgartirish
+Pick the main color of the calendar: ## Выбери главный цвет календаря: ## Kalendarning asosiy rangini tanlang:
+Color set to {x}. Tap This month to see it. ## Цвет: {x}. Нажми «Этот месяц», чтобы посмотреть. ## Rang: {x}. Ko‘rish uchun «Shu oy»ni bosing.
+Use the character ## Поставить персонажа ## Qahramonni qo‘yish
+No picture ## Без картинки ## Rasmsiz
+Back to the character. ## Персонаж вернулся. ## Qahramon qaytdi.
+Picture removed. ## Картинка убрана. ## Rasm olib tashlandi.
+Remove: {x} ## Убрать: {x} ## O‘chirish: {x}
+Which goal should I remove? ## Какую цель убрать? ## Qaysi maqsadni o‘chiray?
+Remove {x} ## Убрать {x} ## O‘chirish: {x}
+Remove {x} (rest) ## Убрать {x} (отдых) ## O‘chirish: {x} (dam)
+Add a muscle group ## Добавить группу мышц ## Mushak guruhi qo‘shish
+These are the buttons you pick from when you log a day: ## Это кнопки, из которых ты выбираешь при записи дня: ## Kunni yozganda shu tugmalardan tanlaysiz:
+Add a place ## Добавить место ## Joy qo‘shish
+Your places: ## Твои места: ## Joylaringiz:
+No places yet. Add the gyms you usually go to. ## Мест пока нет. Добавь залы, куда ходишь. ## Hali joy yo‘q. Boradigan zallaringizni qo‘shing.
+8:00 what to train: {x} ## 8:00, что тренировать: {x} ## 8:00, nima mashq qilish: {x}
+Friend nudges: {x} ## Друг тренировался: {x} ## Do‘st mashq qildi: {x}
+Sunday report: {x} ## Отчёт в воскресенье: {x} ## Yakshanba hisoboti: {x}
+Sudden challenges: {x} ## Внезапные испытания: {x} ## Kutilmagan sinovlar: {x}
+(top two rows): the 8:00 suggestion and the 21:00 check only come on these days. Tap a day to switch it. ## (два верхних ряда): совет в 8:00 и вопрос в 21:00 приходят только в эти дни. Нажми на день, чтобы переключить. ## (tepadagi ikki qator): 8:00 dagi maslahat va 21:00 dagi savol faqat shu kunlari keladi. O‘zgartirish uchun kunni bosing.
+Below: turn each message on or off. The Sunday report comes every Sunday. ## Ниже: включай и выключай каждое сообщение. Отчёт приходит каждое воскресенье. ## Pastda: har bir xabarni yoqing yoki o‘chiring. Hisobot har yakshanba keladi.
+Add your gym first in Settings > Places, then come back here. ## Сначала добавь зал в «Настройки > Места», потом вернись сюда. ## Avval zalni «Sozlamalar > Joylar»da qo‘shing, keyin qayting.
+Which gym do you want automatic check-in for? ## Для какого зала включить автоотметку? ## Qaysi zal uchun avtobelgi kerak?
+Auto check-in for {u} ## Автоотметка: {u} ## Avtobelgi: {u}
+Arrive link ## Ссылка «Приход» ## «Keldim» havolasi
+Leave link ## Ссылка «Уход» ## «Ketdim» havolasi
+(tap to copy): ## (нажми, чтобы скопировать): ## (nusxalash uchun bosing):
+In the iPhone Shortcuts app: ## В приложении «Команды» на iPhone: ## iPhone’dagi Shortcuts ilovasida:
+Visits under 15 minutes are ignored. Keep these links private. ## Визиты короче 15 минут не считаются. Никому не давай эти ссылки. ## 15 daqiqadan qisqa tashriflar hisoblanmaydi. Bu havolalarni hech kimga bermang.
+Add goal ## Добавить цель ## Maqsad qo‘shish
+Remove goal ## Убрать цель ## Maqsadni o‘chirish
+Your goals. Tap one to tick it done (or undo). ## Твои цели. Нажми, чтобы отметить (или снять отметку). ## Maqsadlaringiz. Belgilash (yoki bekor qilish) uchun bosing.
+Send the place name as text, or /cancel. ## Отправь название места текстом или /cancel. ## Joy nomini matn bilan yuboring yoki /cancel.
+Send your weight as a number in kg, for example 72.5, or /cancel. ## Отправь вес числом в кг, например 72.5, или /cancel. ## Vazningizni kg da yuboring, masalan 72.5, yoki /cancel.
+Saved: {n} kg ({m} kg since last time) ## Сохранено: {n} кг ({m} кг с прошлого раза) ## Saqlandi: {n} kg (oldingisidan {m} kg)
+Saved: {n} kg ## Сохранено: {n} кг ## Saqlandi: {n} kg
+That wasn't a photo. Send a picture, or /cancel. ## Это не фото. Отправь картинку или /cancel. ## Bu rasm emas. Rasm yuboring yoki /cancel.
+Progress photo saved ({x} so far). ## Фото прогресса сохранено (всего {x}). ## Natija rasmi saqlandi (jami {x}).
+That wasn't a picture. Send a photo, or /cancel. ## Это не картинка. Отправь фото или /cancel. ## Bu rasm emas. Rasm yuboring yoki /cancel.
+Picture saved. Tap This month to see it on the calendar. ## Картинка сохранена. Нажми «Этот месяц», чтобы увидеть её. ## Rasm saqlandi. Ko‘rish uchun «Shu oy»ni bosing.
+Send it as text, or /cancel. ## Отправь текстом или /cancel. ## Matn bilan yuboring yoki /cancel.
+Send a number between 1 and 31, or /cancel. ## Отправь число от 1 до 31 или /cancel. ## 1 dan 31 gacha raqam yuboring yoki /cancel.
+Monthly goal set to {n}. ## Цель на месяц: {n}. ## Oylik maqsad: {n}.
+Goal added. ## Цель добавлена. ## Maqsad qo‘shildi.
+{u} added to your places. ## Место добавлено: {u}. ## Joy qo‘shildi: {u}.
+{u} added. ## Добавлено: {u}. ## Qo‘shildi: {u}.
+Note saved for this month. ## Заметка на месяц сохранена. ## Oy eslatmasi saqlandi.
+Saved ## Сохранено ## Saqlandi
+Friend ## Друг ## Do‘st
+Total all time: {x} ## Всего за всё время: {x} ## Jami: {x}
+({n} before the bot) ## ({n} до бота) ## ({n} botdan oldin)
+{x} ({n} before the bot) ## {x} ({n} до бота) ## {x} ({n} botdan oldin)
+Time in the gym: {x} (average {y}) ## Время в зале: {x} (в среднем {y}) ## Zaldagi vaqt: {x} (o‘rtacha {y})
+Time in the gym: {x} ## Время в зале: {x} ## Zaldagi vaqt: {x}
+Recent places: {u} ## Последние места: {u} ## Oxirgi joylar: {u}
+{u}'s PRs ## Рекорды: {u} ## Rekordlar: {u}
+Friends ## Друзья ## Do‘stlar
+Normal size ## Обычный размер ## Oddiy o‘lcham
+Whole year ## Весь год ## Butun yil
+Instagram Story ## Instagram Story ## Instagram Story
+Crystal look ## Кристальный вид ## Kristall ko‘rinish
+Classic look ## Старый вид ## Eski ko‘rinish
+Couldn't draw the picture right now (Cloudflare's free limit). Try again in a minute. ## Сейчас не получилось нарисовать картинку (лимит Cloudflare). Попробуй через минуту. ## Hozir rasm chizib bo‘lmadi (Cloudflare limiti). Bir daqiqadan keyin urinib ko‘ring.
+No one has that code. Check it and try again from Friends > Add a friend. ## Такого кода нет. Проверь и попробуй снова: «Друзья > Добавить друга». ## Bunday kod yo‘q. Tekshiring va qayta urining: «Do‘stlar > Do‘st qo‘shish».
+That's your own code. ## Это твой собственный код. ## Bu o‘zingizning kodingiz.
+You're already friends. ## Вы уже друзья. ## Siz allaqachon do‘stsiz.
+Someone ## Кто-то ## Kimdir
+wants to be gym friends. You'll both see each other's calendar and PRs. ## хочет дружить в боте. Вы будете видеть календарь и рекорды друг друга. ## botda do‘stlashmoqchi. Bir-biringizning kalendar va rekordlaringizni ko‘rasiz.
+You can hide yours in the app. ## Свои можно скрыть в приложении. ## O‘zingiznikini ilovada yashirish mumkin.
+{u} wants to be gym friends ## {u} хочет дружить в боте ## {u} botda do‘stlashmoqchi
+You'll both see each other's calendar and PRs. ## Вы будете видеть календарь и рекорды друг друга. ## Bir-biringizning kalendar va rekordlaringizni ko‘rasiz.
+Accept ## Принять ## Qabul qilish
+Decline ## Отклонить ## Rad etish
+Request sent. I'll tell you when they accept. ## Запрос отправлен. Скажу, когда примут. ## So‘rov yuborildi. Qabul qilishsa, aytaman.
+See {u} ## Открыть: {u} ## Ochish: {u}
+Leaderboard ## Рейтинг ## Reyting
+My friend code ## Мой код ## Mening kodim
+Add a friend ## Добавить друга ## Do‘st qo‘shish
+Remove a friend ## Удалить друга ## Do‘stni o‘chirish
+Tap a friend to see their calendar. ## Нажми на друга, чтобы увидеть его календарь. ## Kalendarini ko‘rish uchun do‘stni bosing.
+No friends yet. Your friend opens this bot, taps Friends > My friend code and sends you the code. Then you tap Add a friend and type it. ## Друзей пока нет. Друг открывает этого бота, нажимает «Друзья > Мой код» и присылает тебе код. Потом ты нажимаешь «Добавить друга» и вводишь его. ## Hali do‘st yo‘q. Do‘stingiz shu botni ochadi, «Do‘stlar > Mening kodim»ni bosib, kodni sizga yuboradi. Keyin siz «Do‘st qo‘shish»ni bosib, kodni yozasiz.
+Your friend code: ## Твой код: ## Sizning kodingiz:
+Send it to your friend. They open @{u}, tap Friends > Add a friend and type it. ## Отправь его другу. Он открывает @{u}, нажимает «Друзья > Добавить друга» и вводит код. ## Uni do‘stingizga yuboring. U @{u} ni ochib, «Do‘stlar > Do‘st qo‘shish»ni bosadi va kodni yozadi.
+this bot ## этот бот ## shu bot
+Send your friend's code (6 letters and numbers). Or send /cancel. ## Отправь код друга (6 букв и цифр). Или отправь /cancel. ## Do‘stingiz kodini yuboring (6 ta harf va raqam). Yoki /cancel yuboring.
+Your friend ## Твой друг ## Do‘stingiz
+{u} declined the friend request. ## {u}: запрос отклонён. ## {u}: so‘rov rad etildi.
+Declined. ## Отклонено. ## Rad etildi.
+{u} accepted. You're gym friends now. ## {u}: запрос принят. Теперь вы друзья. ## {u}: so‘rov qabul qilindi. Endi do‘stsiz.
+You're gym friends with {u} now. ## Теперь вы друзья: {u}. ## Endi do‘stsiz: {u}.
+Last month's champion: {x} ## Чемпион прошлого месяца: {x} ## O‘tgan oy chempioni: {x}
+Last month's champion: ## Чемпион прошлого месяца: ## O‘tgan oy chempioni:
+Who should I remove? You'll both stop seeing each other. ## Кого удалить? Вы перестанете видеть друг друга. ## Kimni o‘chiray? Bir-biringizni ko‘rmaysiz.
+You're not friends with them. ## Вы не друзья. ## Siz do‘st emassiz.
+They keep that private. ## Это скрыто. ## Bu yashirilgan.
+{u}'s personal records ## Личные рекорды: {u} ## Shaxsiy rekordlar: {u}
+{u} hasn't logged any lifts yet. ## {u}: подходов пока нет. ## {u}: hali yondashuv yo‘q.
+{u}'s calendar ## Календарь: {u} ## Kalendar: {u}
+Workout ## Тренировка ## Mashg‘ulot
+Add muscle groups in Settings first. ## Сначала добавь группы мышц в настройках. ## Avval sozlamalarda mushak guruhlarini qo‘shing.
+not logged yet ## ещё не было ## hali bo‘lmagan
+yesterday ## вчера ## kecha
+today ## сегодня ## bugun
+{n} days ago ## {n} {n:день,дня,дней} назад ## {n} kun oldin
+You already trained today ({x}) ## Ты уже тренировался сегодня ({x}) ## Bugun mashq qilib bo‘ldingiz ({x})
+You already trained today: {x} ## Сегодня уже была тренировка: {x} ## Bugun mashq bo‘ldi: {x}
+You already trained today ## Ты уже тренировался сегодня ## Bugun mashq qilib bo‘ldingiz
+Recover well ## Восстанавливайся ## Yaxshi dam oling
+Next session: ## Следующая тренировка: ## Keyingi mashg‘ulot:
+What to train today ## Что тренировать сегодня ## Bugun nima mashq qilish
+Last {x}: {y} ## Последний раз {x}: {y} ## Oxirgi marta {x}: {y}
+Falling behind: {x} ## Отстают: {x} ## Orqada: {x}
+Falling behind: ## Отстают: ## Orqada:
+{u} already trained today. You? ## {u}: тренировка на сегодня уже есть. А ты? ## {u} bugun mashq qilib bo‘ldi. Siz-chi?
+What to train ## Что тренировать ## Nima mashq qilish
+That's a milestone. Keep going. ## Это важный рубеж. Так держать. ## Bu katta natija. Davom eting.
+Weekly report ## Отчёт за неделю ## Haftalik hisobot
+Sessions: ## Тренировки: ## Mashg‘ulotlar:
+Sessions: {x} ## Тренировки: {x} ## Mashg‘ulotlar: {x}
+(last week {x}) ## (прошлая неделя: {x}) ## (o‘tgan hafta: {x})
+Most trained: {x} ({n}x) ## Чаще всего: {x} ({n} р.) ## Eng ko‘p: {x} ({n} marta)
+New PRs: {x} ## Новые рекорды: {x} ## Yangi rekordlar: {x}
+Not trained this week: {x} ## Не тренировал на этой неделе: {x} ## Bu hafta mashq qilinmagan: {x}
+You ## Ты ## Siz
+Friends this week ## Друзья на этой неделе ## Do‘stlar shu haftada
+Time for your weekly weigh-in? ## Взвесимся на этой неделе? ## Haftalik tortilish vaqti keldimi?
+Log weight ## Записать вес ## Vaznni yozish
+This month ## Этот месяц ## Shu oy
+Lift chart ## График подходов ## Yondashuv grafigi
+Weight chart ## График веса ## Vazn grafigi
+Progress photo ## Фото прогресса ## Natija rasmi
+Compare photos ## Сравнить фото ## Rasmlarni solishtirish
+Month and year ## Месяц и год ## Oy va yil
+Progress ## Прогресс ## Natija
+Send your body weight in kg, for example ## Отправь свой вес в кг, например ## Vazningizni kg da yuboring, masalan
+Send a progress photo. Same spot, same light each time works best. Or send /cancel. ## Отправь фото прогресса. Лучше всегда одно место и один свет. Или отправь /cancel. ## Natija rasmini yuboring. Har safar bir joy va bir yorug‘lik yaxshiroq. Yoki /cancel yuboring.
+You need at least 2 progress photos to compare. ## Для сравнения нужно хотя бы 2 фото. ## Solishtirish uchun kamida 2 ta rasm kerak.
+Then: {x} ## Тогда: {x} ## O‘shanda: {x}
+Now: {x} ## Сейчас: {x} ## Hozir: {x}
+{n} day(s) apart ## Разница: {n} {n:день,дня,дней} ## Farqi: {n} kun
+Log your weight at least twice to see a chart. Tap Log weight. ## Для графика запиши вес хотя бы 2 раза. Нажми «Записать вес». ## Grafik uchun vaznni kamida 2 marta yozing. «Vaznni yozish»ni bosing.
+Body weight ## Вес тела ## Tana vazni
+{x}: {n} kg to {m} kg ({k} kg) ## {x}: с {n} кг до {m} кг ({k} кг) ## {x}: {n} kg dan {m} kg gacha ({k} kg)
+{n} kg to {m} kg ({k} kg) ## с {n} кг до {m} кг ({k} кг) ## {n} kg dan {m} kg gacha ({k} kg)
+No lifts logged yet. Send something like ## Подходов пока нет. Отправь, например ## Hali yondashuv yo‘q. Masalan, yuboring
+Which lift? ## Какое упражнение? ## Qaysi mashq?
+Before ## До ## Oldin
+Now ## Сейчас ## Hozir
+Only one {x} entry so far ({y}). Log it again next session to see the chart. ## {x}: пока одна запись ({y}). Запиши ещё раз на следующей тренировке, и появится график. ## {x}: hozircha bitta yozuv ({y}). Keyingi mashg‘ulotda yana yozing, grafik chiqadi.
+I couldn't save that just now. Please send it again in a few minutes. ## Сейчас не получилось сохранить. Отправь ещё раз через пару минут. ## Hozir saqlab bo‘lmadi. Bir necha daqiqadan keyin qayta yuboring.
+Some saves were refused by Cloudflare. If this keeps happening, the free plan's 1,000 saves a day are used up. It starts again at 05:00. ## Cloudflare отклонил часть записей. Если это повторяется, закончились 1 000 бесплатных записей в день. Счёт начнётся заново в 05:00. ## Cloudflare ba’zi yozuvlarni rad etdi. Takrorlansa, kunlik 1 000 ta bepul yozuv tugagan. Soat 05:00 da qaytadan boshlanadi.
+Discipline ## Дисциплина ## Intizom
+Strength ## Сила ## Kuch
+Core ## Кор ## Kor
+Endurance ## Выносливость ## Chidam
+Power ## Мощь ## Quvvat
+Emerald ## Изумруд ## Zumrad
+Ruby ## Рубин ## Yoqut
+Sapphire ## Сапфир ## Sapfir
+Amethyst ## Аметист ## Ametist
+Topaz ## Топаз ## Topaz
+Lime ## Лайм ## Laym
+Rose ## Роза ## Atirgul
+Ice ## Лёд ## Muz
+Sunset ## Закат ## Shafaq
+Aurora ## Сияние ## Shimol yog‘dusi
+Night ## Ночь ## Tun
+Diamond ## Алмаз ## Olmos
+Rough ## Камень ## Tosh
+Gem ## Самоцвет ## Javohir
+Mirror ## Зеркало ## Ko‘zgu
+Crown ## Корона ## Toj
+Star ## Звезда ## Yulduz
+Streak shield ## Щит серии ## Seriya qalqoni
+It covers one empty week, so your weekly streak survives. ## Он закрывает одну пустую неделю, и серия не сгорает. ## U bitta bo‘sh haftani yopadi, seriya uzilmaydi.
+Gold core ## Золотое ядро ## Oltin yadro
+Your crystal now glows from the inside. Coins can't buy it. You get it by showing up. ## Кристалл светится изнутри. За монеты его не купить. Его получают те, кто приходит. ## Kristall ichidan porlaydi. Uni tangaga olib bo‘lmaydi. Uni kelganlar oladi.
+Double XP ## Двойной XP ## Ikki barobar XP
+Pick one day each month when training counts twice. ## Раз в месяц выбери день, когда тренировка считается вдвойне. ## Oyda bir kun tanlang, o‘sha kuni mashg‘ulot ikki barobar hisoblanadi.
+Challenger ## Вызов ## Chaqiruv
+You can send your friends sudden challenges for free. ## Ты можешь бесплатно отправлять друзьям испытания. ## Do‘stlaringizga bepul sinov yuborishingiz mumkin.
+push-ups ## отжимания ## otjimaniya
+squats ## приседания ## o‘tirib-turish
+sit-ups ## пресс (подъёмы) ## press ko‘tarish
+lunges ## выпады ## vipad
+plank ## планка ## planka
+{n} push-ups ## {n} {n:отжимание,отжимания,отжиманий} ## {n} ta otjimaniya
+{n} squats ## {n} {n:приседание,приседания,приседаний} ## {n} ta o‘tirib-turish
+{n} sit-ups ## {n} {n:подъём,подъёма,подъёмов} на пресс ## {n} ta press
+{n} lunges ## {n} {n:выпад,выпада,выпадов} ## {n} ta vipad
+{n} second plank ## планка {n} сек ## {n} soniya planka
+{n} seconds of plank ## планка {n} сек ## {n} soniya planka
+seconds of plank ## секунд планки ## soniya planka
+{x}, done ## {x}, сделано ## {x}, bajarildi
+{x} ({n} to {m}) ## {x} ({n}–{m}) ## {x} ({n}–{m})
+{x} ({n} to {m} sec) ## {x} ({n}–{m} сек) ## {x} ({n}–{m} soniya)
+Run tracking ## Учёт бега ## Yugurish hisobi
+Shop ## Магазин ## Do‘kon
+Sudden challenges ## Внезапные испытания ## Kutilmagan sinovlar
+All crystal types ## Все формы кристалла ## Barcha kristall shakllari
+Night and Diamond at any level ## Ночь и Алмаз на любом уровне ## Tun va Olmos istalgan darajada
+Open my gym ## Открыть мой зал ## Mening zalimni ochish
+Start today's quest ## Задание на сегодня ## Bugungi topshiriq
+My status ## Мой статус ## Mening holatim
+Log a run ## Записать бег ## Yugurishni yozish
+Log a lift ## Записать подход ## Yondashuv yozish
+Challenge ## Испытание ## Sinov
+Rewards ## Награды ## Mukofotlar
+More ## Ещё ## Yana
+Add a missed day ## Добавить пропущенный день ## Qolgan kunni qo‘shish
+My PRs ## Мои рекорды ## Rekordlarim
+Fix a mistake ## Исправить ошибку ## Xatoni tuzatish
+Ask a question ## Задать вопрос ## Savol berish
+Language ## Язык ## Til
+Nothing was lost. ## Ничего не потерялось. ## Hech narsa yo‘qolmadi.
+Your {x} already count, so you start at ## Уже засчитано: {x}. Ты начинаешь с ## Hisobga olindi: {x}. Boshlaysiz:
+Your {x} already counts, so you start at ## Уже засчитано: {x}. Ты начинаешь с ## Hisobga olindi: {x}. Boshlaysiz:
+level {n} ## уровень {n} ## {n}-daraja
+You start at level 1. Your first workout moves you up fast. ## Ты начинаешь с 1 уровня. Первая тренировка быстро поднимет тебя. ## 1-darajadan boshlaysiz. Birinchi mashg‘ulot sizni tez ko‘taradi.
+The gym bot has levels now ## Теперь в боте есть уровни ## Endi botda darajalar bor
+Training, runs and challenges give XP and coins. Your five stats build your own crystal. ## Тренировки, бег и испытания дают XP и монеты. Пять характеристик строят твой кристалл. ## Mashg‘ulot, yugurish va sinovlar XP va tanga beradi. Beshta ko‘rsatkich kristallingizni quradi.
+Once in a while you'll get a short sudden challenge, like 20 push-ups. You can turn them off in Settings > Notifications. ## Иногда будет приходить короткое испытание, например 20 отжиманий. Их можно выключить: «Настройки > Уведомления». ## Vaqti-vaqti bilan qisqa sinov keladi, masalan 20 ta otjimaniya. Ularni «Sozlamalar > Bildirishnomalar»da o‘chirish mumkin.
+Perfecto runs this bot. He can see your training days, level and how fast you answer challenges. He can't see your weights, body weight, photos or runs, unless a lift looks like a typing mistake. ## Этот бот ведёт Perfecto. Он видит твои тренировочные дни, уровень и скорость ответов на испытания. Он не видит твои веса, вес тела, фото и пробежки, кроме подхода, похожего на опечатку. ## Bu botni Perfecto yuritadi. U mashg‘ulot kunlaringiz, darajangiz va sinovlarga javob tezligini ko‘radi. U yuklaringiz, tana vazningiz, rasmlaringiz va yugurishlaringizni ko‘rmaydi, faqat xatoga o‘xshagan yondashuv bundan mustasno.
+Level {n}! ## Уровень {n}! ## {n}-daraja!
+Level {n} ## Уровень {n} ## {n}-daraja
+You have {x} to spend. ## Можно потратить: {x}. ## Sarflash mumkin: {x}.
+{x} crystal is open ## Открыт новый кристалл: {x} ## Yangi kristall ochildi: {x}
+crystal is open. ## открыт. ## ochildi.
+Spend points ## Потратить очки ## Ballarni sarflash
+Wear {x} ## Надеть: {x} ## Kiyish: {x}
+unlocked with {n} Discipline. ## открыто за Дисциплину {n}. ## Intizom {n} uchun ochildi.
+All rewards ## Все награды ## Barcha mukofotlar
+{n} XP to level {m} ## До уровня {m}: {n} XP ## {m}-darajagacha: {n} XP
+Today's quests ## Задания на сегодня ## Bugungi topshiriqlar
+Any workout ## Любая тренировка ## Istalgan mashg‘ulot
+Done today ## Сделано сегодня ## Bugun bajarildi
+You ran today. This one is extra ## Сегодня был бег. Это сверху ## Bugun yugurdingiz. Bu qo‘shimcha
+Double XP today ## Сегодня двойной XP ## Bugun ikki barobar XP
+Today's workout ## Тренировка дня ## Bugungi mashg‘ulot
+Train 3 days this week ## 3 тренировки за неделю ## Haftada 3 kun mashq
+Sudden challenge ## Внезапное испытание ## Kutilmagan sinov
+Turned off ## Выключено ## O‘chirilgan
+{x} is waiting for you ## Ждёт тебя: {x} ## Sizni kutmoqda: {x}
+Comes at a random time ## Придёт в случайное время ## Tasodifiy vaqtda keladi
+You already trained today. Recover well, or log a lift or a run. ## Сегодня ты уже тренировался. Восстанавливайся или запиши подход или бег. ## Bugun mashq qilib bo‘ldingiz. Dam oling yoki yondashuv yo yugurishni yozing.
+Today's quest: {x} ## Задание на сегодня: {x} ## Bugungi topshiriq: {x}
+Train, then tap Done. ## Потренируйся и нажми «Готово». ## Mashq qiling va «Tayyor»ni bosing.
+I'll log it at {u}. ## Запишу место: {u}. ## Joy: {u} deb yozaman.
+Done, log it ## Готово, записать ## Tayyor, yozish
+I trained something else ## Тренировал другое ## Boshqasini mashq qildim
+Another quest ## Другое задание ## Boshqa topshiriq
+I ran instead ## Я бегал ## Men yugurdim
+Today is already logged. ## Сегодня уже записано. ## Bugun yozilgan.
+Change my crystal ## Изменить кристалл ## Kristallni o‘zgartirish
+Spend {x} ## Потратить: {x} ## Sarflash: {x}
+{x} to spend ## Можно потратить: {x} ## Sarflash mumkin: {x}
+Discipline {n} (you can only earn this one) ## Дисциплина {n} (её можно только заработать) ## Intizom {n} (uni faqat ishlab topish mumkin)
+Run tracking is off for you right now. ## Учёт бега у тебя сейчас выключен. ## Yugurish hisobi hozir o‘chirilgan.
+Send the distance and the time: ## Отправь дистанцию и время: ## Masofa va vaqtni yuboring:
+(5 km in 28 minutes) ## (5 км за 28 минут) ## (28 daqiqada 5 km)
+For a treadmill, bike or other cardio, send just the time: ## Для дорожки, велосипеда и другого кардио отправь только время: ## Yugurish yo‘lakchasi, velosiped va boshqa kardio uchun faqat vaqtni yuboring:
+Last time: {x} on {y}. ## Прошлый раз: {x}, {y}. ## O‘tgan safar: {x}, {y}.
+No runs to remove. ## Пробежек нет. ## Yugurish yo‘q.
+Removed: {x} on {y}. ## Убрано: {x}, {y}. ## O‘chirildi: {x}, {y}.
+Discipline {n} ## Дисциплина {n} ## Intizom {n}
+You earn Discipline by training, finishing 3 days a week and doing challenges. ## Дисциплина растёт от тренировок, 3 дней в неделю и испытаний. ## Intizom mashg‘ulot, haftada 3 kun va sinovlardan o‘sadi.
+{n} more to {x}. ## Ещё {n}, и будет: {x}. ## Yana {n} kerak: {x}.
+You have them all. ## У тебя есть все. ## Sizda hammasi bor.
+Use this month's double XP today ## Включить двойной XP на сегодня ## Bugun ikki barobar XP yoqish
+You already used it this month. ## В этом месяце ты его уже использовал. ## Bu oy ishlatib bo‘lgansiz.
+Double XP is on until midnight. Make it count. ## Двойной XP до полуночи. Используй его. ## Ikki barobar XP yarim tungacha. Foydalaning.
+Quest ## Задание ## Topshiriq
+Write your question. It goes to Perfecto. Or send /cancel. ## Напиши вопрос. Он придёт Perfecto. Или отправь /cancel. ## Savolingizni yozing. U Perfecto‘ga boradi. Yoki /cancel yuboring.
+{n} km in {x} ## {n} км за {x} ## {x} ichida {n} km
+{x} of cardio ## кардио {x} ## {x} kardio
+I didn't get that. Send it like ## Не понял. Отправь так: ## Tushunmadim. Shunday yuboring:
+That doesn't look right. The time goes in minutes, from 5 to 600. Try again, or /cancel. ## Что-то не так. Время пиши в минутах, от 5 до 600. Попробуй снова или /cancel. ## Nimadir noto‘g‘ri. Vaqtni daqiqada yozing, 5 dan 600 gacha. Qayta urining yoki /cancel.
+{n} km in {m} minutes is faster than the world record. Check the numbers and send it again, or /cancel. ## {n} км за {m} мин быстрее мирового рекорда. Проверь числа и отправь снова или /cancel. ## {m} daqiqada {n} km jahon rekordidan tez. Raqamlarni tekshirib, qayta yuboring yoki /cancel.
+Saved: {n} km in {x}, {y} per km ## Сохранено: {n} км за {x}, темп {y} на км ## Saqlandi: {x} ichida {n} km, km ga {y}
+{x} per km ## {x} на км ## km ga {x}
+Your longest run so far! ## Твоя самая длинная пробежка! ## Eng uzun yugurishingiz!
+Undo ## Отменить ## Bekor qilish
+You need {n} more coins. That's {x}. ## Не хватает: {n} {n:монета,монеты,монет}. Это {x}. ## Yana {n} tanga kerak. Bu {x}.
+You need {n} more coins ## Не хватает: {n} {n:монета,монеты,монет} ## Yana {n} tanga kerak
+The shop is closed for you right now. ## Магазин сейчас закрыт для тебя. ## Do‘kon hozir siz uchun yopiq.
+You have ## У тебя ## Sizda
+Crystal colours: from {n} ## Цвета кристалла: от {n} ## Kristall ranglari: {n} dan
+Streak shield: {n}. Covers one empty week, one a month ## Щит серии: {n}. Закрывает пустую неделю, один в месяц ## Seriya qalqoni: {n}. Bo‘sh haftani yopadi, oyda bitta
+Send a friend a challenge: {x} ## Испытание другу: {x} ## Do‘stga sinov: {x}
+A workout or run pays 100, a challenge pays 50. XP and levels are never for sale. ## Тренировка или бег дают 100, испытание даёт 50. XP и уровни не продаются. ## Mashg‘ulot yoki yugurish 100, sinov 50 beradi. XP va daraja sotilmaydi.
+free for you ## для тебя бесплатно ## siz uchun bepul
+My own reward: you choose what it is ## Моя награда: выбираешь сам ## O‘z mukofotim: o‘zingiz tanlaysiz
+My own reward: {u} ## Моя награда: {u} ## O‘z mukofotim: {u}
+Colours ## Цвета ## Ranglar
+Mix a look ## Собрать образ ## Ko‘rinish yig‘ish
+Send a challenge ## Отправить испытание ## Sinov yuborish
+My own reward ## Моя награда ## O‘z mukofotim
+Types ## Формы ## Shakllar
+You have {n} coins. Tap one to try it on your crystal. ## У тебя {n} {n:монета,монеты,монет}. Нажми на цвет, чтобы примерить. ## Sizda {n} tanga. Kiyib ko‘rish uchun rangni bosing.
+Crystal types ## Формы кристалла ## Kristall shakllari
+{x} opens at level {n} ## {x}: откроется на уровне {n} ## {x}: {n}-darajada ochiladi
+You can wear this now. ## Можно надеть сейчас. ## Hozir kiyish mumkin.
+Type: {x} ## Форма: {x} ## Shakl: {x}
+Colour: {x} ## Цвет: {x} ## Rang: {x}
+See it on me ## Посмотреть на мне ## O‘zimda ko‘rish
+Wear it ## Надеть ## Kiyish
+Buy {x} for {n} ## Купить {x} за {n} ## {x}: {n} ga olish
+with your stats. ## с твоими характеристиками. ## sizning ko‘rsatkichlaringiz bilan.
+You're at {n}. ## У тебя {n}. ## Siz {n}-darajadasiz.
+{x}: {n} coins. You have {m}. ## {x}: {n} {n:монета,монеты,монет}. У тебя {m}. ## {x}: {n} tanga. Sizda {m}.
+It also needs level {n}. ## Ещё нужен уровень {n}. ## Yana {n}-daraja kerak.
+You can wear it now. ## Можно надеть сейчас. ## Hozir kiyish mumkin.
+{x} is already yours. ## {x}: уже твоё. ## {x}: allaqachon sizniki.
+You're at level {n}. ## У тебя уровень {n}. ## Siz {n}-darajadasiz.
+{x} is yours ## {x}: теперь твоё ## {x}: endi sizniki
+{n} coins left. ## Осталось монет: {n}. ## Qolgan tanga: {n}.
+That type opens at level {n}. ## Эта форма откроется на уровне {n}. ## Bu shakl {n}-darajada ochiladi.
+You don't have that colour yet. ## Этого цвета у тебя ещё нет. ## Bu rang sizda hali yo‘q.
+You're wearing ## На тебе ## Kiygansiz:
+You're wearing {x} ## На тебе: {x} ## Kiygansiz: {x}
+You already bought a shield this month. You have {x}. ## Щит в этом месяце уже куплен. У тебя: {x}. ## Bu oy qalqon olgansiz. Sizda: {x}.
+Streak shield, {n} coins ## Щит серии, {n} {n:монета,монеты,монет} ## Seriya qalqoni, {n} tanga
+You have {x} and {n} coins. ## У тебя {x} и {n} {n:монета,монеты,монет}. ## Sizda {x} va {n} tanga.
+Buy for {n} ## Купить за {n} ## {n} ga olish
+One shield a month. You have this month's already. ## Один щит в месяц. На этот месяц уже есть. ## Oyda bitta qalqon. Bu oyniki bor.
+Shield bought. You have {x} now. ## Щит куплен. Теперь у тебя {x}. ## Qalqon olindi. Endi sizda {x}.
+Pick something real you want, like new gloves or a massage, and a price in coins. When you have enough coins, you go and buy it for yourself. ## Выбери что-то настоящее, например новые перчатки или массаж, и цену в монетах. Накопишь монеты, пойдёшь и купишь это себе. ## Haqiqiy narsa tanlang, masalan yangi qo‘lqop yoki massaj, va tangadagi narxini. Tanga yetganda, borib o‘zingizga olasiz.
+Choose my reward ## Выбрать награду ## Mukofot tanlash
+You did it. Go and buy it, then tap the button. ## Получилось. Иди и купи, потом нажми кнопку. ## Uddaladingiz. Borib oling, keyin tugmani bosing.
+About {x} left. ## Осталось примерно: {x}. ## Taxminan qoldi: {x}.
+I bought it ## Я купил ## Sotib oldim
+Change reward ## Изменить награду ## Mukofotni o‘zgartirish
+Send the reward and its price in coins, for example ## Отправь награду и цену в монетах, например ## Mukofot va tangadagi narxini yuboring, masalan
+New lifting gloves {n} ## Новые перчатки {n} ## Yangi qo‘lqop {n}
+One workout is 100 coins, so 3,000 is about 30 workouts. Or send /cancel. ## Одна тренировка даёт 100 монет, 3 000 это примерно 30 тренировок. Или отправь /cancel. ## Bitta mashg‘ulot 100 tanga, 3 000 bu taxminan 30 mashg‘ulot. Yoki /cancel yuboring.
+Not enough coins yet. ## Монет пока не хватает. ## Hali tanga yetmaydi.
+You earned it, every coin of it. Enjoy! ## Ты заработал каждую монету. Наслаждайся! ## Har bir tangani o‘zingiz topdingiz. Rohatlaning!
+Choose the next one ## Выбрать следующую ## Keyingisini tanlash
+Add a friend first in Friends. ## Сначала добавь друга в разделе «Друзья». ## Avval «Do‘stlar»da do‘st qo‘shing.
+Who gets a sudden challenge? ## Кому отправить испытание? ## Sinov kimga?
+It's free for you. ## Для тебя бесплатно. ## Siz uchun bepul.
+It costs {n} coins. ## Стоит {n} {n:монету,монеты,монет}. ## Narxi {n} tanga.
+{u} doesn't want challenges right now. You keep your coins. ## {u}: сейчас без испытаний. Монеты остались у тебя. ## {u}: hozir sinov istamaydi. Tangalar sizda qoldi.
+{u} already has a challenge today. You keep your coins. ## {u}: испытание на сегодня уже есть. Монеты остались у тебя. ## {u}: bugun sinovi bor. Tangalar sizda qoldi.
+{u} already has one today. You keep your coins. ## {u}: на сегодня уже есть. Монеты остались у тебя. ## {u}: bugun bor. Tangalar sizda qoldi.
+Sent to {u}. ## Отправлено: {u}. ## Yuborildi: {u}.
+Not now ## Не сейчас ## Hozir emas
+Make it {n} ## Давай {n} ## {n} ta bo‘lsin
+Sudden challenge: {x} ## Внезапное испытание: {x} ## Kutilmagan sinov: {x}
++40 XP for Discipline, +50 coins. If it's a bad time, skip it. You lose nothing. ## +40 XP к Дисциплине, +50 монет. Если неудобно, пропусти. Ты ничего не теряешь. ## Intizomga +40 XP, +50 tanga. Vaqt noqulay bo‘lsa, o‘tkazib yuboring. Hech narsa yo‘qotmaysiz.
+From {u} ## От: {u} ## Kimdan: {u}
+Challenges are off for you right now. ## Испытания у тебя сейчас выключены. ## Sinovlar hozir o‘chirilgan.
+You had today's challenge already. The next one comes another day. ## Сегодня испытание уже было. Следующее придёт в другой день. ## Bugungi sinov bo‘ldi. Keyingisi boshqa kuni keladi.
+That challenge is over. The next one comes at a random time. ## Это испытание закончилось. Следующее придёт в случайное время. ## Bu sinov tugadi. Keyingisi tasodifiy vaqtda keladi.
+No problem. The next one comes another day. ## Без проблем. Следующее придёт в другой день. ## Muammo emas. Keyingisi boshqa kuni keladi.
+That was very quick. Finish the 5 first, then tap. ## Слишком быстро. Сначала сделай 5, потом нажми. ## Juda tez. Avval 5 tasini qiling, keyin bosing.
+Only {n} seconds so far. Hold on for {m} more, then tap Done. ## Пока только {n} сек. Продержись ещё {m} и нажми «Готово». ## Hozircha {n} soniya. Yana {m} soniya turing va «Tayyor»ni bosing.
+Stop here ## Остановиться ## To‘xtatish
+{x} in {n} seconds? ## {x} за {n} сек? ## {n} soniyada {x}?
+{x} in {n} second(s)? ## {x} за {n} сек? ## {n} soniyada {x}?
+That's faster than anyone can do them. What happened? ## Так быстро никто не сможет. Что случилось? ## Bunday tez hech kim qilolmaydi. Nima bo‘ldi?
+Not yet, let's do them now ## Ещё нет, сделаю сейчас ## Hali yo‘q, hozir qilaman
+I did them first ## Я сделал их раньше ## Oldinroq qilganman
+Skip this one ## Пропустить ## O‘tkazib yuborish
+Okay. This happened a few times, so Perfecto will take a look before you get the XP and coins. ## Хорошо. Такое было уже несколько раз, поэтому Perfecto сначала посмотрит, потом придут XP и монеты. ## Yaxshi. Bu bir necha marta bo‘ldi, shuning uchun avval Perfecto ko‘radi, keyin XP va tanga keladi.
+Put the phone on the floor and tap after every 5. ## Положи телефон на пол и нажимай после каждых 5. ## Telefonni polga qo‘ying va har 5 tadan keyin bosing.
+5 more done ## Ещё 5 сделано ## Yana 5 ta bajarildi
+{n} of {m} ## {n} из {m} ## {m} dan {n}
+Go! ## Поехали! ## Ketdik!
+Tap Done when you finish. ## Закончишь, нажми «Готово». ## Tugatgach, «Tayyor»ni bosing.
+Send the name and then the price, for example ## Отправь название и цену, например ## Nomi va narxini yuboring, masalan
+The price goes from 100 to 100,000. ## Цена от 100 до 100 000. ## Narx 100 dan 100 000 gacha.
+Question from {u} ## Вопрос от {u} ## {u} dan savol
+Answer ## Ответить ## Javob berish
+Sent. You'll get the answer here. ## Отправлено. Ответ придёт сюда. ## Yuborildi. Javob shu yerga keladi.
+Everyone ## Все ## Hammasi
+Active ## Активные ## Faol
+Grinding ## Пашут ## Zo‘r mashq
+Stopped ## Пропали ## To‘xtagan
+Too fast ## Слишком быстро ## Juda tez
+Admin ## Админ ## Admin
+{n} to check ## На проверку: {n} ## Tekshirish: {n}
+Check answers ## Проверить ответы ## Javoblarni tekshirish
+{x} too fast ## слишком быстро: {x} ## juda tez: {x}
+1 person answers too fast ## 1 человек отвечает слишком быстро ## 1 kishi juda tez javob beradi
+{n} people answer too fast ## Слишком быстро отвечают: {n} ## Juda tez javob beradi: {n}
+{x} stopped training ## Пропали: {x} ## To‘xtagan: {x}
+No workout for 7 days or more ## Нет тренировок 7 дней или больше ## 7 kun yoki ko‘proq mashq yo‘q
+Bring back {x} ## Вернуть: {x} ## Qaytarish: {x}
+{u}: maybe a typing mistake ## {u}: возможно, опечатка ## {u}: xato yozilgandir
+Check lifts ## Проверить подходы ## Yondashuvlarni tekshirish
+1 person hasn't seen the new version ## 1 человек ещё не видел новую версию ## 1 kishi yangi versiyani ko‘rmagan
+{n} people haven't seen the new version ## Новую версию не видели: {n} ## Yangi versiyani ko‘rmagan: {n}
+Tell them their progress is safe ## Скажи, что их прогресс сохранён ## Natijalari saqlanganini ayting
+Tell them ## Сообщить ## Xabar berish
+All {n} ## Все {n} ## Hammasi {n}
+Active {n} ## Активные {n} ## Faol {n}
+Grinding {n} ## Пашут {n} ## Zo‘r mashq {n}
+Too fast {n} ## Слишком быстро {n} ## Juda tez {n}
+Stopped {n} ## Пропали {n} ## To‘xtagan {n}
+Total {n} ## Всего {n} ## Jami {n}
+Message everyone ## Написать всем ## Hammaga yozish
+Gift to a group ## Подарок группе ## Guruhga sovg‘a
+What I changed ## Что я менял ## Nimani o‘zgartirdim
+{x} this week, {n} by this day last week. ## На этой неделе: {x}. К этому дню прошлой недели: {n}. ## Shu hafta: {x}. O‘tgan hafta shu kungacha: {n}.
+{x} this week ## {x} на этой неделе ## shu hafta {x}
+Needs you ## Нужен ты ## Siz keraksiz
+Next {n} ## Следующие {n} ## Keyingi {n}
+Gift to all {n} ## Подарок всем {n} ## Hammaga sovg‘a ({n})
+Everyone who joined. ## Все, кто присоединился. ## Qo‘shilganlarning hammasi.
+Trained in the last 7 days. ## Тренировались за последние 7 дней. ## Oxirgi 7 kunda mashq qilganlar.
+4 or more training days in the last 7 days. ## 4 и больше тренировочных дней за последние 7. ## Oxirgi 7 kunda 4 va undan ko‘p mashg‘ulot kuni.
+Trained before, but not in the last 7 days. ## Тренировались раньше, но не в последние 7 дней. ## Oldin mashq qilgan, lekin oxirgi 7 kunda emas.
+Answered a challenge too fast in the last 30 days. ## Слишком быстро ответили на испытание за 30 дней. ## Oxirgi 30 kunda sinovga juda tez javob berganlar.
+Tap a person. ## Нажми на человека. ## Odamni bosing.
+I can't find that person. ## Не нахожу этого человека. ## Bu odamni topolmadim.
+Give a gift ## Сделать подарок ## Sovg‘a berish
+Functions ## Функции ## Funksiyalar
+Write ## Написать ## Yozish
+Fix a log ## Исправить запись ## Yozuvni tuzatish
+Counting: {x} ## Счёт: {x} ## Hisoblash: {x}
+Counting {x} ## Счёт {x} ## Hisoblash {x}
+Unpause ## Снять с паузы ## Pauzadan chiqarish
+Pause account ## Поставить на паузу ## Pauzaga qo‘yish
+Members ## Участники ## A’zolar
+Level {n}, {m} coins, Discipline {k}. ## Уровень {n}, монет: {m}, Дисциплина {k}. ## {n}-daraja, {m} tanga, Intizom {k}.
+Level {n}, {x} ## Уровень {n}, {x} ## {n}-daraja, {x}
+{u}, level {n} ## {u}, уровень {n} ## {u}, {n}-daraja
+Last training: {x} ## Последняя тренировка: {x} ## Oxirgi mashg‘ulot: {x}
+Last training {x} ## Последняя тренировка: {x} ## Oxirgi mashg‘ulot: {x}
+{x} in the last 7. ## {x} за последние 7. ## Oxirgi 7 kunda {x}.
+{x} in the last 7 ## {x} из последних 7 ## oxirgi 7 kunda {x}
+Challenges done: {n}. ## Испытаний сделано: {n}. ## Bajarilgan sinov: {n}.
+Too fast in 30 days: {n}. ## Слишком быстро за 30 дней: {n}. ## 30 kunda juda tez: {n}.
+Turned sudden challenges off. ## Испытания выключены самим человеком. ## Sinovlarni o‘zi o‘chirgan.
+Trust ## Доверять ## Ishonish
+Trust {u} ## Доверять: {u} ## Ishonish: {u}
+Limit: {n} seconds ## Лимит: {n} сек ## Limit: {n} soniya
+First time. Maybe they did them before tapping. ## Первый раз. Может, сделал до нажатия. ## Birinchi marta. Balki bosishdan oldin qilgandir.
+{n} times in 30 days. Keep an eye on it. ## За 30 дней: {n}. Присмотрись. ## 30 kunda {n} marta. Kuzatib turing.
+{n} times in 30 days. Probably not doing them. ## За 30 дней: {n}. Скорее всего, не делает. ## 30 kunda {n} marta. Ehtimol qilmayapti.
+Too fast: {x} ## Слишком быстро: {x} ## Juda tez: {x}
+With counting on, the person taps after every 5, so it's hard to fake. ## Со счётом человек нажимает после каждых 5, обмануть трудно. ## Hisoblash yoqilsa, har 5 tadan keyin bosadi, aldash qiyin.
+Nobody answered too fast ## Слишком быстро никто не ответил ## Juda tez javob bergan yo‘q
+I check every challenge. For 20 push-ups the limit is {n} seconds, and longer challenges get more. ## Я проверяю каждое испытание. Для 20 отжиманий лимит {n} сек, для длинных больше. ## Har bir sinovni tekshiraman. 20 ta otjimaniya uchun limit {n} soniya, uzunlari uchun ko‘proq.
+That's you. ## Это ты. ## Bu siz.
+Counting is {x} for {u} ## Счёт {x}: {u} ## Hisoblash {x}: {u}
+{u} is paused. The bot won't message them or take new logs. Their progress is kept. ## {u}: пауза. Бот не пишет и не принимает записи. Прогресс сохранён. ## {u}: pauza. Bot yozmaydi va yozuv qabul qilmaydi. Natijalar saqlanadi.
+{u} is paused ## {u}: пауза ## {u}: pauza
+{u} is back ## {u}: снова с нами ## {u}: qaytdi
+Done. They got the XP and coins. ## Готово. XP и монеты начислены. ## Tayyor. XP va tanga berildi.
+Nothing is waiting for them. ## Ничего не ждёт проверки. ## Kutayotgan narsa yo‘q.
+These lifts look like typing mistakes ## Эти подходы похожи на опечатки ## Bu yondashuvlar xatoga o‘xshaydi
+Ask the person if you're not sure. ## Если не уверен, спроси человека. ## Ishonchingiz komil bo‘lmasa, o‘zidan so‘rang.
+No odd lifts. ## Странных подходов нет. ## G‘alati yondashuv yo‘q.
+That lift changed. Open the list again. ## Этот подход изменился. Открой список снова. ## Bu yondashuv o‘zgargan. Ro‘yxatni qayta oching.
+Which day of {u} is wrong? They get a message about it, and you can undo it. ## {u}: какой день неверный? Человек получит сообщение, это можно отменить. ## {u}: qaysi kun noto‘g‘ri? Odamga xabar boradi, bekor qilish mumkin.
+{u} has no days logged. ## {u}: дней пока нет. ## {u}: kunlar yo‘q.
+Removed {x} ## Убрано: {x} ## O‘chirildi: {x}
+That day isn't logged. ## Этот день не записан. ## Bu kun yozilmagan.
+It's back ## Вернул ## Qaytarildi
+Nothing to undo. ## Отменять нечего. ## Bekor qiladigan narsa yo‘q.
+Who gets the gift? ## Кому подарок? ## Sovg‘a kimga?
+What do you want to give {x}? ## Что подарить: {x}? ## Nima sovg‘a qilasiz: {x}?
+Gifts skip the price and the level needed. ## Подарку не нужны ни монеты, ни уровень. ## Sovg‘aga narx ham, daraja ham kerak emas.
+Coins ## Монеты ## Tanga
+Crystal colour ## Цвет кристалла ## Kristall rangi
+Crystal type ## Форма кристалла ## Kristall shakli
+Special title ## Особый титул ## Maxsus unvon
+How many coins? ## Сколько монет? ## Nechta tanga?
+Another number ## Другое число ## Boshqa raqam
+Which colour? ## Какой цвет? ## Qaysi rang?
+Which type? ## Какая форма? ## Qaysi shakl?
+Double XP for how long, starting today? ## На сколько двойной XP, с сегодняшнего дня? ## Bugundan necha kun ikki barobar XP?
+Send the title, for example ## Отправь титул, например ## Unvonni yuboring, masalan
+Leg Day Boss ## Босс дня ног ## Oyoq kuni bossi
+It shows on their status. Or /cancel. ## Он виден в статусе. Или /cancel. ## U holatida ko‘rinadi. Yoki /cancel.
+Send the number of coins, from 1 to 100,000. Or /cancel. ## Отправь число монет, от 1 до 100 000. Или /cancel. ## Tanga sonini yuboring, 1 dan 100 000 gacha. Yoki /cancel.
+Send the note that goes with the gift. Or /cancel. ## Отправь записку к подарку. Или /cancel. ## Sovg‘aga yozuv yuboring. Yoki /cancel.
+That gift was already sent. ## Этот подарок уже отправлен. ## Bu sovg‘a yuborilgan.
+gift to {u}: {x} ## подарок {u}: {x} ## {u} ga sovg‘a: {x}
+Sent: {x} ## Отправлено: {x} ## Yuborildi: {x}
+Nobody stopped. Nice. ## Никто не пропал. Отлично. ## Hech kim to‘xtamagan. Zo‘r.
+We miss you at training. Come back this week! ## Нам тебя не хватает на тренировках. Возвращайся на этой неделе! ## Mashg‘ulotda sizni sog‘indik. Shu hafta qaytib keling!
+"We miss you at training. Come back this week!" ## «Нам тебя не хватает на тренировках. Возвращайся на этой неделе!» ## «Mashg‘ulotda sizni sog‘indik. Shu hafta qaytib keling!»
+Challenges (off by them) ## Испытания (выключил сам) ## Sinovlar (o‘zi o‘chirgan)
+Changes last: {x} ## Изменения действуют: {x} ## O‘zgarish muddati: {x}
+Back to normal ## Вернуть как было ## Avvalgi holat
+Tap one to turn it on or off, only for this person. ## Нажми, чтобы включить или выключить только для этого человека. ## Faqat shu odam uchun yoqish yoki o‘chirish: bosing.
+Write your message to {u}. It's sent as soon as you send it here. Or /cancel. ## Напиши сообщение для {u}. Оно уйдёт сразу. Или /cancel. ## {u} uchun xabar yozing. U darhol ketadi. Yoki /cancel.
+Write the message for everyone. You'll see it once more before it goes out. Or /cancel. ## Напиши сообщение для всех. Перед отправкой увидишь его ещё раз. Или /cancel. ## Hammaga xabar yozing. Yuborishdan oldin yana ko‘rasiz. Yoki /cancel.
+That message was already sent. ## Это сообщение уже отправлено. ## Bu xabar yuborilgan.
+From Perfecto ## От Perfecto ## Perfecto’dan
+message to everyone ({n}) ## сообщение всем ({n}) ## hammaga xabar ({n})
+Which challenge do you want to send now? ## Какое испытание отправить сейчас? ## Hozir qaysi sinov yuborilsin?
+Check before it goes out ## Проверь перед отправкой ## Yuborishdan oldin tekshiring
+{x} to {n} of {m}, right now. ## {x}: {n} из {m}, прямо сейчас. ## {x}: {m} dan {n}, hoziroq.
+Each person gets a number for their level. ## Число зависит от уровня человека. ## Soni odamning darajasiga qarab.
+The others turned challenges off, already had one today, or haven't opened the new version. ## Остальные выключили испытания, уже получили сегодня или не открывали новую версию. ## Qolganlar sinovni o‘chirgan, bugun olgan yoki yangi versiyani ochmagan.
+Send to {x} ## Отправить: {x} ## Yuborish: {x}
+Tell {x} about the new version? They'll see their level and that their old workouts count. ## Рассказать о новой версии ({x})? Люди увидят свой уровень и что старые тренировки засчитаны. ## Yangi versiya haqida aytilsinmi ({x})? Darajasini va eski mashg‘ulotlari hisoblanganini ko‘rishadi.
+Yes, tell them ## Да, сообщить ## Ha, aytish
+new version message ({n}) ## сообщение о новой версии ({n}) ## yangi versiya xabari ({n})
+Told {x} ## Сообщили: {x} ## Aytildi: {x}
+What you changed ## Что ты менял ## Nimani o‘zgartirdingiz
+Nothing yet. ## Пока ничего. ## Hali hech narsa.
+the active members ## активные ## faollar
+the grinding members ## те, кто пашет ## zo‘r mashq qilayotganlar
+the people who stopped ## те, кто пропал ## to‘xtaganlar
+this group ## эта группа ## shu guruh
+everyone ## все ## hamma
+{x} crystal type ## форма: {x} ## shakl: {x}
+{x} crystal ## Кристалл «{x}» ## «{x}» kristalli
+Double XP for {x} ## Двойной XP: {x} ## Ikki barobar XP: {x}
+The title "{u}" ## Титул «{u}» ## «{u}» unvoni
+Gift ## Подарок ## Sovg‘a
+For {x} ## Для: {x} ## Kimga: {x}
+Note: {u} ## Записка: {u} ## Yozuv: {u}
+Send ## Отправить ## Yuborish
+Change note ## Изменить записку ## Yozuvni o‘zgartirish
+Add a note ## Добавить записку ## Yozuv qo‘shish
+Change gift ## Изменить подарок ## Sovg‘ani o‘zgartirish
+Perfecto checked your challenge. ## Perfecto проверил твоё испытание. ## Perfecto sinovingizni tekshirdi.
+Perfecto turned on ## Perfecto включил ## Perfecto yoqdi:
+Perfecto turned on {x} for you ## Perfecto включил тебе: {x} ## Perfecto siz uchun yoqdi: {x}
+for you ## для тебя ## siz uchun
+for you until {x} ## для тебя до {x} ## siz uchun, muddat: {x}
+until {x} ## до {x} ## {x} gacha
+{u}: removed {x} ## {u}: убрано {x} ## {u}: o‘chirildi {x}
+Perfecto removed ## Perfecto убрал ## Perfecto o‘chirdi:
+because it looked like a typing mistake. If it was right, tell him in More > Ask a question. ## потому что это похоже на опечатку. Если всё верно, напиши ему: «Ещё > Задать вопрос». ## chunki xatoga o‘xshadi. To‘g‘ri bo‘lsa, «Yana > Savol berish»da ayting.
+Perfecto removed your workout from ## Perfecto убрал твою тренировку за ## Perfecto mashg‘ulotingizni o‘chirdi:
+If that's a mistake, tell him in More > Ask a question. ## Если это ошибка, напиши ему: «Ещё > Задать вопрос». ## Xato bo‘lsa, «Yana > Savol berish»da ayting.
+{u}: undid the last removal ## {u}: удаление отменено ## {u}: o‘chirish bekor qilindi
+Perfecto put it back. Nothing changed for you. ## Perfecto вернул запись. Для тебя ничего не изменилось. ## Perfecto qaytarib qo‘ydi. Siz uchun hech narsa o‘zgarmadi.
+It runs until {x}. Training counts twice. ## Действует до {x}. Тренировки считаются вдвойне. ## {x} gacha amal qiladi. Mashg‘ulot ikki barobar hisoblanadi.
+It's yours forever. ## Это твоё навсегда. ## Bu abadiy sizniki.
+Your crystal glows from the inside now. ## Теперь кристалл светится изнутри. ## Endi kristall ichidan porlaydi.
+Start a workout ## Начать тренировку ## Mashg‘ulotni boshlash
+Wear it now ## Надеть сейчас ## Hozir kiyish
+A gift from Perfecto: {x} ## Подарок от Perfecto: {x} ## Perfecto’dan sovg‘a: {x}
+A gift from Perfecto ## Подарок от Perfecto ## Perfecto’dan sovg‘a
+Send a number from 1 to 100,000, or /cancel. ## Отправь число от 1 до 100 000 или /cancel. ## 1 dan 100 000 gacha raqam yuboring yoki /cancel.
+This goes to {x}: ## Получат: {x} ## Oladi: {x}
+Write again ## Написать заново ## Qayta yozish
+Reply ## Ответить ## Javob
+message to {u} ## сообщение: {u} ## xabar: {u}
+Sent. ## Отправлено. ## Yuborildi.
+It wasn't delivered. They may have blocked the bot. ## Не доставлено. Возможно, бот заблокирован. ## Yetib bormadi. Balki bot bloklangan.
+Unbroken ## Несгибаемый ## Yengilmas
+Best {x} ## Лучшее: {x} ## Eng yaxshi: {x}
+Km this month ## Км за месяц ## Oylik km
+Level ## Уровень ## Daraja
+Discipline rewards ## Награды за Дисциплину ## Intizom mukofotlari
+White outline: you 30 days ago ## Белая линия: ты 30 дней назад ## Oq chiziq: 30 kun oldingi siz
+All unlocked ## Всё открыто ## Hammasi ochiq
+Raise any stat except Discipline. That one is earned. ## Можно поднять всё, кроме Дисциплины. Её зарабатывают. ## Intizomdan boshqa hammasini oshirish mumkin. Uni ishlab topasiz.
+Hello ## Привет ## Salom
+Good morning ## Доброе утро ## Xayrli tong
+Good afternoon ## Добрый день ## Xayrli kun
+Good evening ## Добрый вечер ## Xayrli kech
+{n} weeks in a row ## Недель подряд: {n} ## Ketma-ket {n} hafta
+{n} weeks in a row, lost if you skip ## Недель подряд: {n}, сгорит, если пропустишь ## Ketma-ket {n} hafta, o‘tkazsangiz uziladi
+Level up ## Новый уровень ## Yangi daraja
+Your crystal is lit ## Кристалл зажжён ## Kristall yondi
+lost if you skip ## потеряешь, если пропустишь ## o‘tkazsangiz yo‘qoladi
+Wearing ## На тебе ## Kiygan
+Yours ## Твоё ## Sizniki
+Two colours ## Два цвета ## Ikki rang
+Wearing now ## Сейчас на тебе ## Hozir kiygansiz
+Built from your stats. Higher levels open new ones. ## Построен из твоих характеристик. Новые формы открываются с уровнем. ## Ko‘rsatkichlaringizdan qurilgan. Yuqori daraja yangisini ochadi.
+{x} opens at {n} ## {x}: с уровня {n} ## {x}: {n}-darajada
+All open ## Всё открыто ## Hammasi ochiq
+Open ## Открыто ## Ochiq
+Go and get it ## Иди и забери ## Borib oling
+Total ## Всего ## Jami
+everyone who joined ## все участники ## qo‘shilganlar
+in the last 7 days ## за последние 7 дней ## oxirgi 7 kunda
+4 or more days in 7 ## 4 и больше дней из 7 ## 7 kundan 4 va ko‘p
+challenge done too quickly ## испытание слишком быстро ## sinov juda tez
+{n} more than last ## на {n} больше прошлой ## o‘tganidan {n} ko‘p
+{n} fewer than last ## на {n} меньше прошлой ## o‘tganidan {n} kam
+{n} more than last week ## на {n} больше прошлой недели ## o‘tgan haftadan {n} ko‘p
+{n} fewer than last week ## на {n} меньше прошлой недели ## o‘tgan haftadan {n} kam
+the same as last week ## как на прошлой неделе ## o‘tgan haftadagidek
+{x} in 4 weeks ## {x} за 4 недели ## 4 haftada {x}
+Weights, photos and runs are private, unless a lift looks like a typing mistake. ## Веса, фото и пробежки скрыты, кроме подхода, похожего на опечатку. ## Yuk, rasm va yugurish yashirin, faqat xatoga o‘xshagan yondashuv ko‘rinadi.
+No training yet ## Тренировок пока нет ## Hali mashg‘ulot yo‘q
+training day ## день тренировки ## mashg‘ulot kuni
+{n} km run ## бег: {n} км ## yugurish: {n} km
+Cardio ## Кардио ## Kardio
+Rest ## Отдых ## Dam
+Time in the gym ## Время в зале ## Zaldagi vaqt
+Running ## Бег ## Yugurish
+All workouts ## Все тренировки ## Jami mashg‘ulot
+Streak ## Серия ## Seriya
+Goal reached. What a month! ## Цель выполнена. Вот это месяц! ## Maqsad bajarildi. Zo‘r oy!
+{x} to your goal ## До цели: {x} ## Maqsadgacha: {x}
+Goal was {n} ## Цель была {n} ## Maqsad {n} edi
+You can buy it now ## Уже можно купить ## Endi olish mumkin
+You own every colour ## У тебя все цвета ## Sizda barcha ranglar bor
+Covers one empty week, one a month ## Закрывает пустую неделю, один в месяц ## Bo‘sh haftani yopadi, oyda bitta
+Surprise a friend ## Удиви друга ## Do‘stni hayratga soling
+Free ## Бесплатно ## Bepul
+Your own reward ## Своя награда ## O‘z mukofotingiz
+Pick something real and save for it ## Выбери настоящее и копи ## Haqiqiy narsa tanlab, yig‘ing
+You decide ## Решаешь ты ## Siz hal qilasiz
+Train ## Тренировка ## Mashq
+Status ## Статус ## Holat
+Month ## Месяц ## Oy
+Year ## Год ## Yil
+Run ## Бег ## Yugurish
+Your quick buttons are at the bottom. ## Быстрые кнопки внизу. ## Tezkor tugmalar pastda.
+Best month ## Лучший месяц ## Eng yaxshi oy
+workouts in total, {n} on this map ## всего тренировок, на карте {n} ## jami mashg‘ulot, xaritada {n}
+workout ## тренировка ## mashg‘ulot
+workouts ## тренировок ## mashg‘ulot
+Check the gift and try again. ## Проверь подарок и попробуй снова. ## Sovg‘ani tekshirib, qayta urining.
+Nobody is in that group. ## В этой группе никого нет. ## Bu guruhda hech kim yo‘q.
+{x} sent to {y} ## {x}: отправлено, {y} ## {x}: yuborildi, {y}
+You can't pause yourself. ## Себя поставить на паузу нельзя. ## O‘zingizni pauzaga qo‘yolmaysiz.
+{u} got the XP and coins ## {u}: XP и монеты начислены ## {u}: XP va tanga berildi
+That day has no workout. Runs can only be removed by the person. ## В этот день нет тренировки. Пробежку может убрать только сам человек. ## Bu kunda mashg‘ulot yo‘q. Yugurishni faqat odamning o‘zi o‘chiradi.
+Lift removed ## Подход убран ## Yondashuv o‘chirildi
+That lift changed. Open the page again. ## Этот подход изменился. Открой страницу снова. ## Yondashuv o‘zgargan. Sahifani qayta oching.
+Write something first. ## Сначала напиши что-нибудь. ## Avval biror narsa yozing.
+Pick a challenge. ## Выбери испытание. ## Sinovni tanlang.
+Nobody can get a challenge right now. ## Сейчас испытание никто не может получить. ## Hozir hech kim sinov ololmaydi.
+Challenge sent to {x} ## Испытание отправлено: {x} ## Sinov yuborildi: {x}
+Pick 5, 10, 15 or 20 seconds. ## Выбери 5, 10, 15 или 20 секунд. ## 5, 10, 15 yoki 20 soniyani tanlang.
+Limit is {n} seconds ## Лимит: {n} сек ## Limit: {n} soniya
+Evening message is {x} ## Вечернее сообщение: {x} ## Kechki xabar: {x}
+Prices go from 0 to 100,000. ## Цены от 0 до 100 000. ## Narx 0 dan 100 000 gacha.
+changed shop prices ## изменил цены в магазине ## do‘kon narxlarini o‘zgartirdi
+Prices saved ## Цены сохранены ## Narxlar saqlandi
+I don't know that action. ## Не знаю такого действия. ## Bunday amalni bilmayman.
+Not found. ## Не найдено. ## Topilmadi.
+Only Perfecto can open this. ## Это может открыть только Perfecto. ## Buni faqat Perfecto ochadi.
+Couldn't save that. Try again in a few minutes. ## Не получилось сохранить. Попробуй через пару минут. ## Saqlab bo‘lmadi. Bir necha daqiqadan keyin urining.
+That didn't work. Try again. ## Не получилось. Попробуй снова. ## Bo‘lmadi. Qayta urining.
+That didn't work. Nothing was lost. Try again. ## Не получилось. Ничего не потерялось. Попробуй снова. ## Bo‘lmadi. Hech narsa yo‘qolmadi. Qayta urining.
+Use the chat panel ## Панель в чате ## Chatdagi panel
+Open admin ## Открыть админку ## Adminni ochish
+Today ## Сегодня ## Bugun
+Trained: {x} ## Тренировались: {x} ## Mashq qildi: {x}
+Nobody trained today. ## Сегодня никто не тренировался. ## Bugun hech kim mashq qilmadi.
+No training for 7 days: {x} ## Нет тренировок 7 дней: {x} ## 7 kun mashqsiz: {x}
+Answered too fast: {x} ## Ответили слишком быстро: {x} ## Juda tez javob berdi: {x}
+Waiting for you to check: {x} ## Ждут твоей проверки: {x} ## Tekshirishingizni kutmoqda: {x}
+Lift to check: {x} ## Проверь подход: {x} ## Yondashuvni tekshiring: {x}
+You can change the last 30 days. ## Можно менять последние 30 дней. ## Oxirgi 30 kunni o‘zgartirish mumkin.
+Changed back ## Вернул как было ## Avvalgidek qilindi
+Workout saved ## Тренировка сохранена ## Mashg‘ulot saqlandi
+Workout saved for {x} ## Тренировка сохранена: {x} ## Mashg‘ulot saqlandi: {x}
+Today is a rest day ## Сегодня день отдыха ## Bugun dam olish kuni
+{x} is a rest day ## {x}: день отдыха ## {x}: dam olish kuni
+You can add runs for the last 30 days. ## Бег можно добавить за последние 30 дней. ## Yugurishni oxirgi 30 kunga qo‘shish mumkin.
+The time goes from 5 to 600 minutes. ## Время от 5 до 600 минут. ## Vaqt 5 dan 600 daqiqagacha.
+{n} km in {m} minutes is faster than the world record. Check the numbers. ## {n} км за {m} мин быстрее мирового рекорда. Проверь числа. ## {m} daqiqada {n} km jahon rekordidan tez. Raqamlarni tekshiring.
+Run is back ## Пробежка вернулась ## Yugurish qaytdi
+Run saved ## Пробежка сохранена ## Yugurish saqlandi
+That run is already gone. ## Этой пробежки уже нет. ## Bu yugurish endi yo‘q.
+Run removed ## Пробежка убрана ## Yugurish o‘chirildi
+Check the name, the kg (up to 500) and the reps (up to 100). ## Проверь название, кг (до 500) и повторы (до 100). ## Nomi, kg (500 gacha) va takrorni (100 gacha) tekshiring.
+You can add lifts for the last 30 days. ## Подход можно добавить за последние 30 дней. ## Yondashuvni oxirgi 30 kunga qo‘shish mumkin.
+Lift is back ## Подход вернулся ## Yondashuv qaytdi
+New record: {x} ## Новый рекорд: {x} ## Yangi rekord: {x}
+{x} {n} kg ## {x} {n} кг ## {x} {n} kg
+Lift saved ## Подход сохранён ## Yondashuv saqlandi
+That lift is already gone. ## Этого подхода уже нет. ## Bu yondashuv endi yo‘q.
+You did today's challenge. Rest up. ## Испытание на сегодня сделано. Отдыхай. ## Bugungi sinov bajarildi. Dam oling.
+Pick a number from {n} to {m}. ## Выбери число от {n} до {m}. ## {n} dan {m} gacha raqam tanlang.
+Stopped. You can start again any time today ## Остановлено. Сегодня можно начать снова ## To‘xtatildi. Bugun yana boshlash mumkin
+No challenge today. You lose nothing ## Сегодня без испытания. Ты ничего не теряешь ## Bugun sinovsiz. Hech narsa yo‘qotmaysiz
+The challenge is open again ## Испытание снова доступно ## Sinov yana ochiq
+Start the challenge first. ## Сначала начни испытание. ## Avval sinovni boshlang.
+Counting isn't on. ## Счёт не включён. ## Hisoblash yoqilmagan.
+That was very quick. Finish the 5 first. ## Слишком быстро. Сначала сделай 5. ## Juda tez. Avval 5 tasini tugating.
+Tap after every 5. ## Нажимай после каждых 5. ## Har 5 tadan keyin bosing.
+{n} more seconds. You can also stop. ## Ещё {n} сек. Можно и остановиться. ## Yana {n} soniya. To‘xtatish ham mumkin.
+Tap Done first. ## Сначала нажми «Готово». ## Avval «Tayyor»ni bosing.
+Perfecto will take a look, then you get the XP ## Perfecto посмотрит, потом придут XP ## Perfecto ko‘radi, keyin XP keladi
+That doesn't add up. ## Не сходится. ## Hisob to‘g‘ri kelmadi.
+You have {x} in total. ## Всего у тебя: {x}. ## Jami sizda: {x}.
+Points saved ## Очки сохранены ## Ballar saqlandi
+You're wearing {x} {y} ## На тебе: {x}, {y} ## Kiygansiz: {x}, {y}
+Double XP is on until midnight ## Двойной XP до полуночи ## Ikki barobar XP yarim tungacha
+It can only be undone on the same day. ## Отменить можно только в тот же день. ## Faqat shu kuni bekor qilish mumkin.
+Double XP saved for another day ## Двойной XP остался на другой день ## Ikki barobar XP boshqa kunga qoldi
+Pick a colour. ## Выбери цвет. ## Rang tanlang.
+Shield bought ## Щит куплен ## Qalqon olindi
+Purchases can be undone for one day. ## Покупку можно отменить в течение дня. ## Xaridni bir kun ichida bekor qilish mumkin.
+{n} coins are back ## Вернулось монет: {n} ## {n} tanga qaytdi
+Reward removed. Your coins stay ## Награда убрана. Монеты остались ## Mukofot o‘chirildi. Tangalar qoldi
+Write what you want, and a price from 100 to 100,000 coins. ## Напиши, что хочешь, и цену от 100 до 100 000 монет. ## Nima xohlashingizni va 100 dan 100 000 gacha narx yozing.
+Reward saved ## Награда сохранена ## Mukofot saqlandi
+{u}. You earned it! ## {u}. Ты это заработал! ## {u}. Buni ishlab topdingiz!
+No one has that code. Check it and try again. ## Такого кода нет. Проверь и попробуй снова. ## Bunday kod yo‘q. Tekshirib, qayta urining.
+Request sent. They can accept or decline ## Запрос отправлен. Его могут принять или отклонить ## So‘rov yuborildi. Qabul yoki rad etishi mumkin
+Removed. They don't get a message ## Удалено. Сообщение человеку не придёт ## O‘chirildi. Unga xabar bormaydi
+Removed ## Удалено ## O‘chirildi
+That setting can't be saved. ## Эту настройку нельзя сохранить. ## Bu sozlamani saqlab bo‘lmaydi.
+Pick how long. ## Выбери срок. ## Muddatni tanlang.
+Take your time. Your streak is safe until {x} ## Не спеши. Серия сохранена до {x} ## Shoshilmang. Seriya {x} gacha saqlanadi
+Welcome back! ## С возвращением! ## Xush kelibsiz!
+Write your question first. ## Сначала напиши вопрос. ## Avval savolingizni yozing.
+Sent. The answer comes in the chat ## Отправлено. Ответ придёт в чат ## Yuborildi. Javob chatga keladi
+Pick a month or a year. ## Выбери месяц или год. ## Oy yoki yilni tanlang.
+Your picture is coming to our chat ## Картинка придёт в наш чат ## Rasm chatimizga keladi
+Everything the gym bot has saved about you. ## Всё, что бот о тебе сохранил. ## Bot siz haqingizda saqlagan hamma narsa.
+I sent the file to our chat ## Файл отправлен в наш чат ## Fayl chatimizga yuborildi
+The file didn't arrive. Open the chat with the bot and try again. ## Файл не дошёл. Открой чат с ботом и попробуй снова. ## Fayl yetib bormadi. Bot chatini ochib, qayta urining.
+Type DELETE to confirm ## Напиши DELETE для подтверждения ## Tasdiqlash uchun DELETE deb yozing
+You run this bot, so your account can't be deleted here. ## Ты ведёшь этого бота, твой аккаунт здесь удалить нельзя. ## Siz bu botni yuritasiz, akkauntingizni bu yerda o‘chirib bo‘lmaydi.
+Open this from the button in the bot. ## Открой это кнопкой в боте. ## Buni botdagi tugma orqali oching.
+My gym ## Мой зал ## Mening zalim
+Yesterday ## Вчера ## Kecha
+No connection. Check before you try again, it may have arrived. ## Нет связи. Проверь перед повтором, возможно, всё дошло. ## Aloqa yo‘q. Qayta urinishdan oldin tekshiring, balki yetib borgan.
+Everything is deleted ## Всё удалено ## Hammasi o‘chirildi
+Thanks for training with us. If you ever come back, send /start and you begin fresh. ## Спасибо, что тренировался с нами. Захочешь вернуться, отправь /start и начни заново. ## Biz bilan mashq qilganingiz uchun rahmat. Qaytsangiz, /start yuborib, yangidan boshlang.
+Can't open this ## Не открывается ## Ochilmadi
+Loading ## Загрузка ## Yuklanmoqda
+Nice ## Отлично ## Zo‘r
+Change ## Изменить ## O‘zgartirish
+Add a lift ## Добавить подход ## Yondashuv qo‘shish
+Great work. Rest well. ## Отличная работа. Отдыхай. ## Zo‘r ish. Yaxshi dam oling.
+Add a run ## Добавить бег ## Yugurish qo‘shish
+Muscles grow while you rest. ## Мышцы растут, пока ты отдыхаешь. ## Mushak dam olganda o‘sadi.
+I trained after all ## Всё-таки тренировался ## Baribir mashq qildim
+Undo rest day ## Отменить день отдыха ## Dam olish kunini bekor qilish
+I trained this ## Сделал это ## Shuni mashq qildim
+Something else ## Другое ## Boshqasi
+Another idea ## Другая идея ## Boshqa g‘oya
+You ran today. If you also train: ## Сегодня был бег. Если ещё и тренировка: ## Bugun yugurdingiz. Yana mashq qilsangiz:
+Idea for today ## Идея на сегодня ## Bugunga g‘oya
+Any 3 days count, also runs. ## Считаются любые 3 дня, бег тоже. ## Istalgan 3 kun hisoblanadi, yugurish ham.
+Open my crystal ## Открыть мой кристалл ## Kristallimni ochish
+You're on a break ## У тебя перерыв ## Siz tanaffusdasiz
+Your streak is safe until {x}. The bot stays quiet until then. ## Серия сохранена до {x}. До этого бот молчит. ## Seriya {x} gacha saqlanadi. Bot shungacha jim.
+I'm back ## Я вернулся ## Men qaytdim
+{x}, quest done ## {x}, задание выполнено ## {x}, topshiriq bajarildi
+{n} of {m} days ## {n} из {m} дней ## {m} kundan {n}
+Challenges are off ## Испытания выключены ## Sinovlar o‘chiq
+You turned them off. They stay off until you want them. ## Ты их выключил. Включишь, когда захочешь. ## Ularni o‘chirgansiz. Xohlaganda yoqasiz.
+Turn them on ## Включить ## Yoqish
+Challenge done ## Испытание сделано ## Sinov bajarildi
+Phone on the floor. Tap after every 5. ## Телефон на пол. Нажимай после каждых 5. ## Telefon polda. Har 5 tadan keyin bosing.
+Stop ## Стоп ## To‘xtash
+No challenge today ## Сегодня без испытания ## Bugun sinovsiz
+That's fine. You lost nothing. ## Всё нормально. Ты ничего не потерял. ## Hammasi joyida. Hech narsa yo‘qotmadingiz.
+Do one anyway ## Всё-таки сделать ## Baribir qilish
++40 XP, +50 coins. You choose what and how many. ## +40 XP, +50 монет. Что и сколько, решаешь ты. ## +40 XP, +50 tanga. Nima va nechta, o‘zingiz tanlaysiz.
+Start ## Начать ## Boshlash
+Not today ## Не сегодня ## Bugun emas
+Sudden challenge from {u} ## Испытание от {u} ## Sinov: {u}
+Want a quick challenge? ## Быстрое испытание? ## Tezkor sinov?
+{n} more coins, about {x} ## Не хватает {n}, это примерно {x} ## Yana {n} tanga, taxminan {x}
+Back to mine ## Вернуть мой ## Menikiga qaytish
+Yours to wear ## Твоё, можно надеть ## Sizniki, kiyish mumkin
+{n} coins, {m} left after ## {n} {n:монета,монеты,монет}, останется {m} ## {n} tanga, {m} qoladi
+Type ## Форма ## Shakl
+Colour ## Цвет ## Rang
+Tap any to try it on. Nothing is bought until you say so. ## Нажми, чтобы примерить. Без твоего решения ничего не купится. ## Kiyib ko‘rish uchun bosing. Siz aytmaguncha hech narsa sotib olinmaydi.
+It grows when you show up. ## Растёт, когда ты приходишь. ## Kelganingizda o‘sadi.
+Trying on ## Примерка ## Kiyib ko‘rish
+White line: you 30 days ago ## Белая линия: ты 30 дней назад ## Oq chiziq: 30 kun oldingi siz
+Move them any time, it's free. Discipline is only earned. ## Переставляй когда угодно, бесплатно. Дисциплину можно только заработать. ## Istagan payt bepul ko‘chiring. Intizomni faqat ishlab topasiz.
+Your points ## Твои очки ## Ballaringiz
+{n} of your points ## твоих очков: {n} ## sizning ballaringiz: {n}
+Take one from {x} ## Убрать одно: {x} ## Bittasini olish: {x}
+Add one to {x} ## Добавить одно: {x} ## Bittasini qo‘shish: {x}
+Save ## Сохранить ## Saqlash
+Cancel ## Отмена ## Bekor
+Take all points back ## Забрать все очки ## Barcha ballarni qaytarish
+You have every reward. ## У тебя все награды. ## Sizda barcha mukofotlar bor.
+{n}: {x} ## {n}: {x} ## {n}: {x}
+Tap a month to open it. ## Нажми на месяц, чтобы открыть. ## Ochish uchun oyni bosing.
+Get this year for my Story ## Этот год для Story ## Shu yil Story uchun
+Get this month for my Story ## Этот месяц для Story ## Shu oy Story uchun
+Year before ## Прошлый год ## Oldingi yil
+Next year ## Следующий год ## Keyingi yil
+{x} from before the bot have no dates, so they're only in your total. ## {x} до бота без дат, поэтому они только в общем числе. ## Botdan oldingi {x} sanasiz, shuning uchun faqat jamida.
+{n} of {m} workouts ## {n} из {m} {m:тренировки,тренировок,тренировок} ## {m} mashg‘ulotdan {n}
+Best lift: {x} ## Лучший подход: {x} ## Eng yaxshi: {x}
+Tap a day to change it. ## Нажми на день, чтобы изменить. ## O‘zgartirish uchun kunni bosing.
+{n} workout(s) in total ## Всего тренировок: {n} ## Jami mashg‘ulot: {n}
+Records ## Рекорды ## Rekordlar
+Month before ## Прошлый месяц ## Oldingi oy
+Next month ## Следующий месяц ## Keyingi oy
+Your best lifts show up here. ## Здесь появятся твои лучшие подходы. ## Eng yaxshi yondashuvlaringiz shu yerda chiqadi.
+Last lifts ## Последние подходы ## Oxirgi yondashuvlar
+Remove ## Убрать ## O‘chirish
+Runs and cardio ## Бег и кардио ## Yugurish va kardio
+Run on the street or a treadmill, both count. ## Улица или дорожка, считается всё. ## Ko‘cha yoki yo‘lakcha, ikkisi ham hisoblanadi.
+A workout or run pays 100, a challenge pays 50. XP is never for sale. ## Тренировка или бег дают 100, испытание даёт 50. XP не продаётся. ## Mashg‘ulot yoki yugurish 100, sinov 50 beradi. XP sotilmaydi.
+Crystal colours ## Цвета кристалла ## Kristall ranglari
+Help ## Помощь ## Yordam
+Covers one empty week. ## Закрывает одну пустую неделю. ## Bitta bo‘sh haftani yopadi.
+You have {n} ## У тебя {n} ## Sizda {n}
+Challenge a friend ## Испытание другу ## Do‘stga sinov
+Changed your mind? ## Передумал? ## Fikringiz o‘zgardimi?
+You can undo a purchase for one day. ## Покупку можно отменить в течение дня. ## Xaridni bir kun ichida bekor qilish mumkin.
+Give back ## Вернуть ## Qaytarish
+I bought it for myself ## Я купил это себе ## O‘zimga oldim
+Pick something real, like new gloves. When you have the coins, you go and buy it for yourself. ## Выбери что-то настоящее, например новые перчатки. Накопишь монеты, пойдёшь и купишь себе. ## Haqiqiy narsa tanlang, masalan yangi qo‘lqop. Tanga yetganda, borib o‘zingizga olasiz.
+Gets a surprise challenge ## Получит внезапное испытание ## Kutilmagan sinov oladi
+Doesn't want challenges now ## Сейчас без испытаний ## Hozir sinov istamaydi
+Go to friends ## К друзьям ## Do‘stlarga
+Morning ## Утро ## Ertalab
+Daytime ## День ## Kunduzi
+Evening ## Вечер ## Kechqurun
+{n} to {m} ## {n}–{m} ## {n}–{m}
+Friends this month ## Друзья в этом месяце ## Do‘stlar shu oyda
+Your code is ## Твой код: ## Kodingiz:
+Your code is {u} ## Твой код: {u} ## Kodingiz: {u}
+Send it to them, or type theirs. ## Отправь его другу или введи его код. ## Uni do‘stga yuboring yoki uning kodini yozing.
+Copy my code ## Скопировать мой код ## Kodimni nusxalash
+Add ## Добавить ## Qo‘shish
+My plan ## Мой план ## Mening rejam
+Workouts a month ## Тренировок в месяц ## Oyiga mashg‘ulot
+My training days. I only remind you on these ## Дни тренировок. Напоминаю только в эти дни ## Mashg‘ulot kunlari. Faqat shu kunlari eslataman
+Take a break ## Взять перерыв ## Tanaffus olish
+Messages I want ## Какие сообщения присылать ## Qanday xabarlar kelsin
+What others see ## Что видят другие ## Boshqalar nimani ko‘radi
+Perfecto runs the bot. His admin app shows your training days, level, coins and challenge times. It doesn't show your weights, body weight, photos or run distances. Only a lift that looks like a typing mistake shows up there. ## Бота ведёт Perfecto. В его панели видны твои тренировочные дни, уровень, монеты и время испытаний. Веса, вес тела, фото и дистанции там не видны. Туда попадает только подход, похожий на опечатку. ## Botni Perfecto yuritadi. Uning panelida mashg‘ulot kunlari, daraja, tanga va sinov vaqti ko‘rinadi. Yuk, tana vazni, rasm va masofalar ko‘rinmaydi. U yerga faqat xatoga o‘xshagan yondashuv tushadi.
+Ask Perfecto ## Спросить Perfecto ## Perfecto’dan so‘rash
+My data ## Мои данные ## Ma’lumotlarim
+It belongs to you. ## Они принадлежат тебе. ## Ular sizniki.
+Send me everything as a file ## Прислать всё файлом ## Hammasini fayl qilib yuborish
+Their code ## Код друга ## Do‘st kodi
+Friend's code ## Код друга ## Do‘st kodi
+One fewer ## На одну меньше ## Bitta kam
+One more ## На одну больше ## Bitta ko‘p
+Question ## Вопрос ## Savol
+A question, an idea or a problem ## Вопрос, идея или проблема ## Savol, g‘oya yoki muammo
+Keeps their training private ## Скрывает свои тренировки ## Mashg‘ulotini yashirgan
+You're on a break until {x}. Your streak is safe. ## Перерыв до {x}. Серия сохранена. ## Tanaffus {x} gacha. Seriya saqlangan.
+Sick, injured, travelling or just tired? The bot stays quiet, and your streak stays safe. ## Болеешь, травма, поездка или просто устал? Бот молчит, серия сохраняется. ## Kasal, jarohat, safar yoki shunchaki charchadingizmi? Bot jim turadi, seriya saqlanadi.
+{n} month(s) ## {n} {n:месяц,месяца,месяцев} ## {n} oy
+Morning idea ## Идея утром ## Ertalabki g‘oya
+What to train, on your training days ## Что тренировать, в твои дни ## Nima mashq qilish, sizning kunlaringizda
+Friend trained ## Друг тренировался ## Do‘st mashq qildi
+When a friend trains before you ## Когда друг тренируется раньше тебя ## Do‘st sizdan oldin mashq qilganda
+Sunday report ## Отчёт в воскресенье ## Yakshanba hisoboti
+Your week in one message ## Неделя в одном сообщении ## Haftangiz bitta xabarda
+About 5 days a week ## Примерно 5 дней в неделю ## Haftada taxminan 5 kun
+Only between these hours ## Только в эти часы ## Faqat shu soatlarda
+Friends see my training ## Друзья видят мои тренировки ## Do‘stlar mashg‘ulotimni ko‘radi
+Level, calendar and the friends list ## Уровень, календарь и список друзей ## Daraja, kalendar va do‘stlar ro‘yxati
+Friends see my records ## Друзья видят мои рекорды ## Do‘stlar rekordlarimni ko‘radi
+Your best lifts ## Лучшие подходы ## Eng yaxshi yondashuvlar
+Delete my account ## Удалить мой аккаунт ## Akkauntimni o‘chirish
+Nothing saved yet. ## Пока ничего не записано. ## Hali hech narsa yozilmagan.
+What did you train? ## Что тренировал? ## Nima mashq qildingiz?
+Where? (optional) ## Где? (не обязательно) ## Qayerda? (ixtiyoriy)
+Minutes (optional) ## Минуты (не обязательно) ## Daqiqa (ixtiyoriy)
+Close ## Закрыть ## Yopish
+Another place ## Другое место ## Boshqa joy
+Minutes ## Минуты ## Daqiqa
+Save changes ## Сохранить изменения ## O‘zgarishni saqlash
+Save workout ## Сохранить тренировку ## Mashg‘ulotni saqlash
+Clear this day ## Очистить день ## Kunni tozalash
+Only the last 30 days can be changed. ## Можно менять только последние 30 дней. ## Faqat oxirgi 30 kun o‘zgaradi.
+When? ## Когда? ## Qachon?
+For a treadmill, bike or other cardio, the minutes are enough. ## Для дорожки, велосипеда и другого кардио хватит минут. ## Yo‘lakcha, velosiped va boshqa kardio uchun daqiqa yetadi.
+Kilometres (optional) ## Километры (не обязательно) ## Kilometr (ixtiyoriy)
+Save run ## Сохранить бег ## Yugurishni saqlash
+Kilometres ## Километры ## Kilometr
+Weight in kg ## Вес в кг ## Yuk, kg
+Reps ## Повторы ## Takror
+Save lift ## Сохранить подход ## Yondashuvni saqlash
+Another lift ## Другое упражнение ## Boshqa mashq
+{n} kg less ## на {n} кг меньше ## {n} kg kam
+{n} kg more ## на {n} кг больше ## {n} kg ko‘p
+One rep less ## На повтор меньше ## Bitta takror kam
+One rep more ## На повтор больше ## Bitta takror ko‘p
+{n} fewer ## на {n} меньше ## {n} ta kam
+{n} more ## на {n} больше ## {n} ta ko‘p
+Last time: {x} ## Прошлый раз: {x} ## O‘tgan safar: {x}
+Remove friend ## Удалить друга ## Do‘stni o‘chirish
+{x} this month ## в этом месяце {x} ## shu oyda {x}
+Trained in {x} ## Дни тренировок, {x} ## Mashg‘ulot kunlari, {x}
+Crystal ## Кристалл ## Kristall
+Me ## Я ## Men
+Write the minutes. ## Напиши минуты. ## Daqiqani yozing.
+Something real you'll buy for yourself. A workout is 100 coins. ## Что-то настоящее, что ты купишь себе. Тренировка даёт 100 монет. ## O‘zingizga oladigan haqiqiy narsa. Mashg‘ulot 100 tanga.
+What is it? ## Что это? ## Bu nima?
+Price in coins ## Цена в монетах ## Tangadagi narxi
+New lifting gloves ## Новые перчатки ## Yangi qo‘lqop
+New gloves ## Новые перчатки ## Yangi qo‘lqop
+Reward ## Награда ## Mukofot
+Did you buy it? ## Купил? ## Oldingizmi?
+{u} for {n} coins. This one can't be undone. ## {u} за {n} {n:монету,монеты,монет}. Отменить нельзя. ## {u}: {n} tanga. Bekor qilib bo‘lmaydi.
+Yes, I bought it ## Да, купил ## Ha, oldim
+Challenge {u}? ## Испытание для {u}? ## {u}: sinov yuborilsinmi?
+They get it right away, so it can't be undone. They can always skip it. ## Оно придёт сразу, отменить нельзя. Человек всегда может его пропустить. ## U darhol boradi, bekor qilib bo‘lmaydi. Uni o‘tkazib yuborish mumkin.
+Send challenge ## Отправить испытание ## Sinov yuborish
+Remove {u}? ## Удалить: {u}? ## O‘chirish: {u}?
+You both stop seeing each other's training. They don't get a message. You can add each other again with a code. ## Вы перестанете видеть тренировки друг друга. Сообщение не придёт. Снова добавить можно по коду. ## Bir-biringizning mashg‘ulotingizni ko‘rmaysiz. Xabar bormaydi. Kod bilan qayta qo‘shish mumkin.
+Code copied ## Код скопирован ## Kod nusxalandi
+This removes your workouts, records, runs, photos list, friends, level and coins. It can't be undone. ## Удалятся тренировки, рекорды, пробежки, список фото, друзья, уровень и монеты. Отменить нельзя. ## Mashg‘ulotlar, rekordlar, yugurishlar, rasmlar ro‘yxati, do‘stlar, daraja va tangalar o‘chadi. Bekor qilib bo‘lmaydi.
+Only tired of messages? ## Просто устал от сообщений? ## Shunchaki xabarlardan charchadingizmi?
+keeps everything. ## сохраняет всё. ## hammasini saqlaydi.
+First send me my data ## Сначала пришли мои данные ## Avval ma’lumotlarimni yuboring
+Delete everything ## Удалить всё ## Hammasini o‘chirish
+Keep my account ## Оставить аккаунт ## Akkauntni qoldirish
+Type DELETE ## Напиши DELETE ## DELETE deb yozing
+That's very fast. What happened? ## Очень быстро. Что случилось? ## Juda tez. Nima bo‘ldi?
+Not yet, let me do them now ## Ещё нет, сделаю сейчас ## Hali yo‘q, hozir qilaman
+I did them before I tapped ## Я сделал их до нажатия ## Bosishdan oldin qilganman
+No connection. Nothing was changed, or it may still arrive. Check before you try again. ## Нет связи. Либо ничего не изменилось, либо ещё дойдёт. Проверь перед повтором. ## Aloqa yo‘q. Yo hech narsa o‘zgarmadi, yo hali yetib boradi. Qayta urinishdan oldin tekshiring.
+Open it from the Admin button in the bot. ## Открой кнопкой «Админ» в боте. ## Botdagi «Admin» tugmasidan oching.
+Paused ## На паузе ## Pauzada
+On a break, streak is safe ## Перерыв, серия сохранена ## Tanaffusda, seriya saqlangan
+Hasn't seen the new version ## Не видел новую версию ## Yangi versiyani ko‘rmagan
+last trained {x} ## последняя тренировка {x} ## oxirgi mashg‘ulot {x}
+no training yet ## тренировок нет ## mashg‘ulot yo‘q
+{x} done too fast, says they did it first ## {x} слишком быстро, говорит, что сделал раньше ## {x} juda tez, oldin qildim deyapti
+{x}. Typing mistake? ## {x}. Опечатка? ## {x}. Xato yozilganmi?
+Typing mistake? ## Опечатка? ## Xato yozilganmi?
+Too fast {n} times in 30 days ## Слишком быстро за 30 дней: {n} ## 30 kunda juda tez: {n}
+Turn on counting ## Включить счёт ## Hisoblashni yoqish
+No training for 7 days ## Нет тренировок 7 дней ## 7 kun mashqsiz
+Bring back ## Вернуть ## Qaytarish
+{x} stopped ## Пропали: {x} ## To‘xtagan: {x}
+{x} not told yet ## Ещё не знают: {x} ## Hali bilmaydi: {x}
+They haven't seen levels and crystals ## Не видели уровни и кристаллы ## Daraja va kristallarni ko‘rmagan
+Tap a crystal to open that person ## Нажми на кристалл, чтобы открыть человека ## Odamni ochish uchun kristallni bosing
+Evening message ## Вечернее сообщение ## Kechki xabar
+At 21:30: who trained, who stopped, who was too fast ## В 21:30: кто тренировался, кто пропал, кто слишком быстро ## 21:30 da: kim mashq qildi, kim to‘xtadi, kim juda tez
+Too fast means under ## Слишком быстро, это меньше ## Juda tez degani, bundan kam:
+For 20 push-ups. Longer challenges get more time. ## Для 20 отжиманий. Длинным даётся больше времени. ## 20 ta otjimaniya uchun. Uzunlariga ko‘proq vaqt.
+{n} trained today ## Сегодня тренировались: {n} ## Bugun mashq qildi: {n}
+Nobody trained yet ## Пока никто не тренировался ## Hali hech kim mashq qilmadi
+Nothing right now. ## Сейчас ничего. ## Hozir hech narsa.
+Undo last removal ## Отменить последнее удаление ## Oxirgi o‘chirishni bekor qilish
+People ## Люди ## Odamlar
+Search by name ## Поиск по имени ## Ism bo‘yicha qidirish
+Nobody has that name. ## Такого имени нет. ## Bunday ism yo‘q.
+Nobody in this group. ## В этой группе никого. ## Bu guruhda hech kim yo‘q.
+Title ## Титул ## Unvon
+Title "{u}" ## Титул «{u}» ## «{u}» unvoni
+Number of coins ## Число монет ## Tanga soni
+For example: Leg Day Boss ## Например: Босс дня ног ## Masalan: Oyoq kuni bossi
+Covers one empty week, so the streak survives. ## Закрывает пустую неделю, серия не сгорает. ## Bo‘sh haftani yopadi, seriya uzilmaydi.
+The crystal glows from the inside. ## Кристалл светится изнутри. ## Kristall ichidan porlaydi.
+Add a note (optional) ## Записка (не обязательно) ## Yozuv (ixtiyoriy)
+Note ## Записка ## Yozuv
+Workout {x} ## Тренировка {x} ## Mashg‘ulot {x}
+Log runs and cardio ## Записывать бег и кардио ## Yugurish va kardio yozish
+Buy with coins ## Покупки за монеты ## Tangaga xarid
+Short tasks at random times ## Короткие задания в случайное время ## Tasodifiy vaqtda qisqa topshiriqlar
+Training counts twice ## Тренировки считаются вдвойне ## Mashg‘ulot ikki barobar
+Crystal glows ## Кристалл светится ## Kristall porlaydi
+Sends challenges for free ## Бесплатные испытания друзьям ## Bepul sinov yuboradi
+Without the level ## Без нужного уровня ## Darajasiz
+Buy them at any level ## Покупать на любом уровне ## Istalgan darajada olish
+{n} coins, Discipline {m} ## {n} {n:монета,монеты,монет}, Дисциплина {m} ## {n} tanga, Intizom {m}
+Send {x} ## Отправить: {x} ## Yuborish: {x}
+Changes last ## Срок изменений ## O‘zgarish muddati
+Training ## Тренировки ## Mashg‘ulotlar
+Green is a workout, blue is only a run. Tap a green day to remove it. Weights stay private. ## Зелёный: тренировка, синий: только бег. Нажми на зелёный день, чтобы убрать. Веса скрыты. ## Yashil: mashg‘ulot, ko‘k: faqat yugurish. O‘chirish uchun yashil kunni bosing. Yuklar yashirin.
+Challenges ## Испытания ## Sinovlar
+Trained {x} ## Тренировка: {x} ## Mashg‘ulot: {x}
+Paused. The bot doesn't message them or take new logs. ## Пауза. Бот не пишет и не принимает записи. ## Pauza. Bot yozmaydi va yozuv olmaydi.
+Forever ## Навсегда ## Doimiy
+forever ## навсегда ## doimiy
+They turned this off themselves ## Выключил сам ## O‘zi o‘chirgan
+On until {x} ## Включено до {x} ## Yoqilgan, {x} gacha
+Off until {x} ## Выключено до {x} ## O‘chirilgan, {x} gacha
+Too fast {n} times in 30 days: {x} ## Слишком быстро за 30 дней, {n}: {x} ## 30 kunda juda tez, {n}: {x}
+Never too fast in 30 days. ## За 30 дней ни разу слишком быстро. ## 30 kunda juda tez bo‘lmagan.
+Counting ## Счёт ## Hisoblash
+They tap after every 5, so it's hard to fake ## Нажимает после каждых 5, обмануть трудно ## Har 5 tadan keyin bosadi, aldash qiyin
+Write to {u} ## Написать: {u} ## Yozish: {u}
+Send message ## Отправить сообщение ## Xabar yuborish
+Message ## Сообщение ## Xabar
+They can reply through the bot ## Человек может ответить через бота ## Bot orqali javob bera oladi
+Unpause account ## Снять с паузы ## Pauzadan chiqarish
+To ## Кому ## Kimga
+Everyone gets a number for their level ## Число зависит от уровня ## Soni darajaga qarab
+Send to {x} now ## Отправить сейчас: {x} ## Hozir yuborish: {x}
+Nobody can get one now ## Сейчас никто не может получить ## Hozir hech kim ololmaydi
+{x} won't get it: they turned challenges off, already had one today, or haven't opened the new version. ## Не получат: {x}. Испытания выключены, уже были сегодня или новая версия не открыта. ## Olmaydi: {x}. Sinov o‘chiq, bugun bo‘lgan yoki yangi versiya ochilmagan.
+Send {x} to {y} ## Отправить: {x}, {y} ## Yuborish: {x}, {y}
+Write it here ## Напиши здесь ## Shu yerga yozing
+Nobody to send to ## Некому отправлять ## Yuboradigan odam yo‘q
+Normal price {n} ## Обычная цена {n} ## Oddiy narx {n}
+Shop prices ## Цены в магазине ## Do‘kon narxlari
+Prices ## Цены ## Narxlar
+In coins. A workout pays 100, a challenge pays 50 ## В монетах. Тренировка даёт 100, испытание 50 ## Tangada. Mashg‘ulot 100, sinov 50 beradi
+Help and friends ## Помощь и друзья ## Yordam va do‘stlar
+People keep what they already bought. New prices work for everyone within a minute. ## Купленное остаётся у людей. Новые цены заработают за минуту. ## Sotib olingani odamlarda qoladi. Yangi narx bir daqiqada ishlaydi.
+Save prices ## Сохранить цены ## Narxlarni saqlash
+Needs level {n} ## Нужен уровень {n} ## {n}-daraja kerak
+Remove this lift? ## Убрать этот подход? ## Bu yondashuv o‘chirilsinmi?
+They get a message, and you can undo it. ## Человек получит сообщение, это можно отменить. ## Odamga xabar boradi, bekor qilish mumkin.
+{u}: {x} {n} kg x {m} ## {u}: {x} {n} кг x {m} ## {u}: {x} {n} kg x {m}
+Remove lift ## Убрать подход ## Yondashuvni o‘chirish
+{u} loses this workout and its XP. They get a message, and you can undo it on the Today tab. ## {u} потеряет эту тренировку и её XP. Придёт сообщение, отменить можно во вкладке «Сегодня». ## {u} bu mashg‘ulot va XP ni yo‘qotadi. Xabar boradi, «Bugun» bo‘limida bekor qilish mumkin.
+Remove workout ## Убрать тренировку ## Mashg‘ulotni o‘chirish
+Pause {u}? ## Пауза: {u}? ## Pauza: {u}?
+The bot stops messaging them and doesn't take new logs. Their progress is kept. ## Бот перестанет писать и принимать записи. Прогресс сохранится. ## Bot yozmaydi va yozuv olmaydi. Natijalar saqlanadi.
+Bring them back? ## Вернуть их? ## Ularni qaytaramizmi?
+{x} gets double XP for 7 days with this note: ## {x} получит двойной XP на 7 дней с запиской: ## {x} 7 kun ikki barobar XP va shu yozuvni oladi:
+{x} get double XP for 7 days with this note: ## {x} получат двойной XP на 7 дней с запиской: ## {x} 7 kun ikki barobar XP va shu yozuvni oladi:
+Tell them about the new version? ## Рассказать о новой версии? ## Yangi versiya haqida aytilsinmi?
+They see their level, and that their old workouts already count. ## Они увидят свой уровень и что старые тренировки уже засчитаны. ## Darajasini va eski mashg‘ulotlari hisoblanganini ko‘rishadi.
+Coins go from 1 to 100,000. ## Монеты от 1 до 100 000. ## Tanga 1 dan 100 000 gacha.
+Write the title first. ## Сначала напиши титул. ## Avval unvonni yozing.
+Send {x}? ## Отправить: {x}? ## Yuborilsinmi: {x}?
+To {x} ## Кому: {x} ## Kimga: {x}
+Send gift ## Отправить подарок ## Sovg‘ani yuborish
+Send it now? ## Отправить сейчас? ## Hozir yuborilsinmi?
+{x} to {y}. You can't take it back. ## {x}: {y}. Отменить нельзя. ## {x}: {y}. Qaytarib bo‘lmaydi.
+You can't take it back. ## Отменить нельзя. ## Qaytarib bo‘lmaydi.
+Send to {x}? ## Отправить: {x}? ## Yuborilsinmi: {x}?
+Nothing changed. ## Ничего не изменилось. ## Hech narsa o‘zgarmadi.
+with {n} coins ## и {n} {n:монеты,монет,монет} ## va {n} tanga
+bench press ## жим лёжа ## yotib jim
+point(s) ## очков ## ball
+Strength {n} ## Сила {n} ## Kuch {n}
+Core {n} ## Кор {n} ## Kor {n}
+Endurance {n} ## Выносливость {n} ## Chidam {n}
+Power {n} ## Мощь {n} ## Quvvat {n}
+{x} away ## осталось: {x} ## qoldi: {x}
+Members, gifts, functions, challenges and prices are in the app. ## Участники, подарки, функции, испытания и цены находятся в приложении. ## A’zolar, sovg‘alar, funksiyalar, sinovlar va narxlar ilovada.
+Gym log ## Дневник ## Kundalik
+Discipline  •  consistency  •  results ## Дисциплина  •  постоянство  •  результат ## Intizom  •  barqarorlik  •  natija
+Your stats ## Статистика ## Statistika
+This month's goal ## Цель месяца ## Oy maqsadi
+Consistency ## Постоянство ## Barqarorlik
+All time ## За всё время ## Hammasi
+streak {n} wk ## серия {n} нед ## seriya {n} hafta
+Goals ## Цели ## Maqsadlar
+Muscle split ## По мышцам ## Mushaklar bo‘yicha
+No excuses. ## Без отговорок. ## Bahonasiz.
+Just progress. ## Только прогресс. ## Faqat natija.
+{x} > ## {x} > ## {x} >
+(km, minutes) or ## (км, минуты) или ## (km, daqiqa) yoki
+(km, minutes) ## (км, минуты) ## (km, daqiqa)
+{n} answer(s) to check ## Ответов на проверку: {n} ## Tekshiriladigan javob: {n}
+{n} lift(s) to check ## Подходов на проверку: {n} ## Tekshiriladigan yondashuv: {n}
+{n} answer(s) ## ответов: {n} ## javob: {n}
+{n} lift(s) ## подходов: {n} ## yondashuv: {n}
+{n} in {m} days ## {n} за {m} дней ## {m} kunda {n}
+{x} in {n} sec ## {x} за {n} сек ## {n} soniyada {x}
+{n} sec ## {n} сек ## {n} soniya
+{u}'s functions ## Функции: {u} ## Funksiyalar: {u}
+{x} is on until {y} ## {x}: включено до {y} ## {x}: yoqilgan, {y} gacha
+{x} is on ## {x}: включено ## {x}: yoqilgan
+{x} is off until {y} ## {x}: выключено до {y} ## {x}: o‘chirilgan, {y} gacha
+{x} is off ## {x}: выключено ## {x}: o‘chirilgan
+and you're wearing it ## уже на тебе ## hozir kiygansiz
+{x} costs {n} coins ## {x}: {n} {n:монета,монеты,монет} ## {x}: {n} tanga
+{n} of {m} coins ## {n} из {m} {m:монеты,монет,монет} ## {m} tangadan {n}
+of {n} ## из {n} ## / {n}
+{n} of {m} XP ## {n} из {m} XP ## {m} XP dan {n}
+{x} leaderboard ## Рейтинг: {x} ## Reyting: {x}
+{x} type ## форма «{x}» ## «{x}» shakli
+{x} colour ## цвет «{x}» ## «{x}» rangi
+levels ## уровни ## darajalar
+gifts ## подарки ## sovg‘alar
+to {n} Jan ## до {n} янв ## {n}-yan gacha
+January workouts ## Тренировки, январь ## Mashg‘ulot, yanvar
+to {n} Feb ## до {n} фев ## {n}-fev gacha
+February workouts ## Тренировки, февраль ## Mashg‘ulot, fevral
+to {n} Mar ## до {n} мар ## {n}-mar gacha
+March workouts ## Тренировки, март ## Mashg‘ulot, mart
+to {n} Apr ## до {n} апр ## {n}-apr gacha
+April workouts ## Тренировки, апрель ## Mashg‘ulot, aprel
+to {n} May ## до {n} мая ## {n}-may gacha
+May workouts ## Тренировки, май ## Mashg‘ulot, may
+to {n} Jun ## до {n} июн ## {n}-iyn gacha
+June workouts ## Тренировки, июнь ## Mashg‘ulot, iyun
+to {n} Jul ## до {n} июл ## {n}-iyl gacha
+July workouts ## Тренировки, июль ## Mashg‘ulot, iyul
+to {n} Aug ## до {n} авг ## {n}-avg gacha
+August workouts ## Тренировки, август ## Mashg‘ulot, avgust
+to {n} Sep ## до {n} сен ## {n}-sen gacha
+September workouts ## Тренировки, сентябрь ## Mashg‘ulot, sentabr
+to {n} Oct ## до {n} окт ## {n}-okt gacha
+October workouts ## Тренировки, октябрь ## Mashg‘ulot, oktabr
+to {n} Nov ## до {n} ноя ## {n}-noy gacha
+November workouts ## Тренировки, ноябрь ## Mashg‘ulot, noyabr
+to {n} Dec ## до {n} дек ## {n}-dek gacha
+December workouts ## Тренировки, декабрь ## Mashg‘ulot, dekabr
+counts ## засчитано ## hisoblandi
+{n} / {m} workouts ## {n} из {m} {m:тренировки,тренировок,тренировок} ## {m} mashg‘ulotdan {n}
+I ran ## Я бегал ## Men yugurdim
+{n} challenge(s) done ## Испытаний сделано: {n} ## Bajarilgan sinov: {n}
+Everyone {n} ## Все {n} ## Hammasi {n}
+{n} of {m} done ## {n} из {m} сделано ## {m} dan {n} bajarildi
+points to spend ## очков можно потратить ## ball sarflash mumkin
+point to spend ## очко можно потратить ## ball sarflash mumkin
+START ## НАЧАЛО ## BOSHI
+CHANGE ## РАЗНИЦА ## FARQI
+coins ## монет ## tanga
+Jan > ## Янв > ## Yan >
+Feb > ## Фев > ## Fev >
+Mar > ## Мар > ## Mar >
+Apr > ## Апр > ## Apr >
+May > ## Май > ## May >
+Jun > ## Июн > ## Iyn >
+Jul > ## Июл > ## Iyl >
+Aug > ## Авг > ## Avg >
+Sep > ## Сен > ## Sen >
+Oct > ## Окт > ## Okt >
+Nov > ## Ноя > ## Noy >
+Dec > ## Дек > ## Dek >
