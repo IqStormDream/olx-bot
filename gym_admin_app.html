@@ -151,12 +151,12 @@ function sendTab() {
   let body = "";
   if (w === "challenge") {
     const ex = D.exercises.find((e) => e.k === S.ex) || D.exercises[0]; S.ex = ex.k;
-    const can = inGroup(S.to).filter((p) => !p.isNew && !p.paused && !p.chalOff && p.flags.chal.on && !p.hadToday).length, all = inGroup(S.to).length;
+    const can = inGroup(S.to).filter((p) => !p.isNew && !p.paused && !p.rest && !p.chalOff && p.flags.chal.on && !p.hadToday).length, all = inGroup(S.to).length;
     body = `<h2>Challenge</h2><div class="chips">${D.exercises.map((e) => `<button class="chip ${e.k === ex.k ? "on" : ""}" data-ex="${e.k}">${e.n}</button>`).join("")}</div>${to}
 <div class="gold"><strong>Sudden challenge</strong><b>${ex.tiers[0]} to ${ex.tiers[3]}</b><strong>${ex.hold ? "seconds of plank" : ex.n}</strong><div style="margin-top:10px">Everyone gets a number for their level</div></div>
 <button class="btn big" data-chal="${can}" ${can ? "" : "disabled"}>${can ? `Send to ${ppl(can)} now` : "Nobody can get one now"}</button>${can < all ? `<p class="mut small" style="margin-top:8px">${ppl(all - can)} won't get it: they turned challenges off, already had one today, or haven't opened the new version.</p>` : ""}`;
   } else if (w === "gift") body = `<h2>Gift</h2>${giftForm()}${to}<button class="btn big" data-gift="${S.to}" ${inGroup(S.to).length ? "" : "disabled"}>Send ${esc(giftName())} to ${ppl(inGroup(S.to).length)}</button>`;
-  else { const n = inGroup(S.to).filter((p) => !p.me && !p.paused).length; body = `<h2>Message</h2><textarea class="in" id="all" maxlength="2000" aria-label="Message" placeholder="Write it here" style="min-height:130px">${esc(S.text)}</textarea>${to}<button class="btn big" data-msg="${n}" ${n ? "" : "disabled"}>${n ? `Send to ${ppl(n)}` : "Nobody to send to"}</button>`; }
+  else { const n = inGroup(S.to).filter((p) => !p.me && !p.paused && !p.rest).length; body = `<h2>Message</h2><textarea class="in" id="all" maxlength="2000" aria-label="Message" placeholder="Write it here" style="min-height:130px">${esc(S.text)}</textarea>${to}<button class="btn big" data-msg="${n}" ${n ? "" : "disabled"}>${n ? `Send to ${ppl(n)}` : "Nobody to send to"}</button>`; }
   return `<div class="hero"><div class="wrap"><h1>Send</h1></div></div><div class="wrap" style="padding-top:14px"><div class="chips">${[["challenge", "Challenge"], ["gift", "Gift"], ["message", "Message"]].map(([k, t]) => `<button class="chip ${w === k ? "on" : ""}" data-what="${k}">${t}</button>`).join("")}</div>${body}</div>`;
 }
 
