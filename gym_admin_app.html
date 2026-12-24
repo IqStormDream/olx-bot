@@ -94,7 +94,7 @@ function today() {
   const st = inGroup("stopped").filter((p) => !p.me), fresh = D.people.filter((p) => p.isNew);
   if (st.length) need.unshift([`${ppl(st.length)} stopped`, `${st.map((p) => p.name).slice(0, 4).join(", ")}. No training for 7 days`, `<button class="btn" data-back>Bring back</button>`]);
   if (fresh.length) need.unshift([`${ppl(fresh.length)} not told yet`, "They haven't seen levels and crystals", `<button class="btn" data-ann>Tell them</button>`]);
-  return `<div class="hero"><div class="wrap"><h1>${did ? `${did} trained today` : "Nobody trained yet"}</h1><div class="mut" style="margin-top:6px">${nice(D.today)}. Tap a crystal to open that person</div>
+  return `<div class="hero"><div class="wrap"><h1>${did ? `${did} trained today` : "Nobody trained yet"}</h1><div class="mut" style="margin-top:6px">${nice(D.today)}. Tap a crystal to open that person</div><button class="btn" data-mygym style="margin-top:12px">Open my gym</button>
 <div class="wall">${[...D.people].sort((a, b) => b.n7 - a.n7 || b.level - a.level).slice(0, 40).map((p) => `<button data-p="${p.id}">${gem(p)}${esc(p.name).slice(0, 14)}${p.fast.length ? '<i class="dot"></i>' : ""}</button>`).join("")}</div></div></div>
 <div class="nums">${[["all", "Total", ""], ["active", "Active", "var(--green)"], ["grind", "Grinding", "#96680A"], ["fast", "Too fast", "var(--red)"]].map(([g, t, c]) => `<button data-f="${g}"><b style="color:${c}">${n(g)}</b><span>${t}</span></button>`).join("")}</div>
 <div class="wrap"><h2>Needs you</h2>${need.length ? need.map((x) => `<div class="row"><div${x[3] ? ` data-p="${x[3]}"` : ""}><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>${x[2]}</div>`).join("") : `<p class="mut">Nothing right now.</p>`}
@@ -191,6 +191,7 @@ document.addEventListener("input", (e) => {
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button,[data-p]"); if (!b || b.disabled || busy || !D) return;
   const d = b.dataset;
+  if ("mygym" in d) { location.href = "me" + location.hash; return; }
   if (d.t) { tab = d.t; person = 0; return draw(); }
   if (d.a) { const act = JSON.parse(d.a); if (act.a === "feature") act.days = days; return call(act); }
   if (d.p) { person = +d.p; tab = "people"; G = { k: "coins", v: "500", note: "" }; return draw(); }
