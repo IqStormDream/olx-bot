@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>My gym</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#071311;--card:#0F231E;--card2:#17342D;--line:#21463D;--txt:#EEF7F0;--mut:#9CBBAE;--gold:#F2C14E;--ink:#0A1F1A;--green:#1B7A5F;--mint:#8FE8C0;--hue:#0E3B31;--bot:max(var(--tg-safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px))}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{background:var(--bg)}body{color:var(--txt);font:400 17px/1.4 'Saira Semi Condensed',system-ui,sans-serif;padding:var(--tg-content-safe-area-inset-top,0px) 0 calc(90px + var(--bot));min-height:100vh}
+button,input,textarea{font:inherit;color:inherit;border:0;background:none;border-radius:0}button{cursor:pointer;text-align:inherit}:focus-visible{outline:3px solid var(--mint);outline-offset:2px}
+h1,h2,.c{font-family:'Saira Condensed',system-ui,sans-serif}h1{font-weight:800;font-size:36px;line-height:1}h2{font-weight:700;font-size:25px;line-height:1.1;margin:28px 0 10px}
+.wrap{max-width:560px;margin:0 auto;padding:18px 16px 0}.mut{color:var(--mut)}.small{font-size:15px}.gold{color:var(--gold)}
+.top{position:relative;background:radial-gradient(circle 260px at 78% 100px,var(--hue),var(--bg))}.top:after{content:"";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,var(--bg))}.top>*{position:relative;z-index:1}
+.card{background:var(--card);border-radius:18px;padding:18px 16px}.card+.card{margin-top:12px}.card h3{font:700 27px/1.1 'Saira Condensed',system-ui,sans-serif}
+.btn{display:inline-block;background:var(--card2);font-weight:600;border-radius:13px;min-height:46px;padding:10px 16px;text-align:center}.btn.go{background:var(--gold);color:var(--ink)}.btn.big{display:block;width:100%;min-height:56px;font-size:19px;margin-top:14px}.btn.thin{background:none;box-shadow:inset 0 0 0 1.5px var(--line)}.btn.bad{background:#4A1D14;color:#FFC9B8}.btn:disabled{opacity:.5}
+.two{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.two .btn{flex:1 1 40%}
+.bar{height:14px;border-radius:7px;background:#1C3A32;overflow:hidden}.bar u{display:block;height:100%;border-radius:7px;background:var(--gold);transition:width .5s}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:var(--card2);border-radius:12px;min-height:44px;padding:9px 14px;font-weight:500}.chip.on{background:var(--mint);color:var(--ink);font-weight:600}
+.in{width:100%;background:#0A1B17;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;min-height:50px;font-size:17px;color-scheme:dark}textarea.in{min-height:90px;display:block;resize:vertical}
+.step{display:flex;align-items:center;justify-content:space-between;gap:10px}.step button{width:52px;height:52px;border-radius:14px;background:var(--card2);font:700 30px/1 'Saira Condensed',sans-serif;text-align:center;flex:none}.step b{font:800 44px/1 'Saira Condensed',sans-serif;text-align:center;flex:1}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;text-align:center;font-size:14px;color:var(--mut)}.wk i{display:block;height:34px;border-radius:10px;background:var(--card2);margin-bottom:4px}.wk .y i{background:var(--gold)}.wk .t i{box-shadow:inset 0 0 0 2.5px var(--mint)}
+.row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row>div{flex:1;min-width:0}.row b{display:block;font:700 21px/1.15 'Saira Condensed',system-ui,sans-serif}.row span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}.row img{width:54px;height:54px;flex:none}
+.sw{position:relative;flex:none;width:54px;height:33px;border-radius:17px;background:#38564C;transition:background .15s}.sw:after{content:"";position:absolute;left:3px;top:3px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .15s}.sw.on{background:#2FA37D}.sw.on:after{transform:translateX(21px)}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cal em{font-style:normal;font-size:13px;color:var(--mut);text-align:center}.cal button,.cal u{text-decoration:none;display:block;min-height:54px;border-radius:9px;background:var(--card);color:#7FA294;padding:5px 6px;font-size:11.5px;line-height:1.15;overflow:hidden;text-align:left;width:100%}.cal b{display:block;font:700 17px/1.1 'Saira Condensed',sans-serif}.cal .y{background:var(--green);color:#fff}.cal .r{background:#154F6B;color:#fff}.cal u{background:none;color:#3E5F55}.cal .t{box-shadow:inset 0 0 0 2.5px var(--gold)}
+.tabs{position:fixed;left:0;right:0;bottom:0;background:#0A1B17;border-top:1px solid var(--line);padding-bottom:var(--bot);z-index:5}.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}.tabs button{padding:9px 0 8px;text-align:center;font-size:13.5px;font-weight:500;color:var(--mut)}.tabs svg{display:block;margin:0 auto 1px;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.tabs .on{color:var(--gold);font-weight:600}
+.shade{position:fixed;inset:0;background:#000000a8;z-index:9;display:flex;align-items:flex-end}.sheet{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow-y:auto;margin:0 auto;border-radius:20px 20px 0 0;padding:22px 18px calc(18px + var(--bot))}.sheet h2{margin:0 0 6px;font-size:30px}.sheet h4{font-weight:500;font-size:15px;color:var(--mut);margin:16px 0 8px}
+.toast{position:fixed;left:14px;right:14px;bottom:calc(88px + var(--bot));background:var(--txt);color:var(--ink);border-radius:13px;padding:8px 8px 8px 16px;min-height:56px;z-index:12;max-width:532px;margin:0 auto;font-weight:500;display:flex;align-items:center;gap:10px}.toast span{flex:1}.toast button{background:var(--ink);color:#fff;border-radius:10px;padding:9px 16px;font-weight:600;min-height:42px}.toast.err{background:#FFC9B8}
+.gem{position:relative;width:100%;max-width:390px;margin:0 auto;aspect-ratio:1}.gem img{position:absolute;inset:9%;width:82%;height:82%}.gem svg{position:absolute;inset:9%;width:82%;height:82%;overflow:visible;pointer-events:none}.gem div{position:absolute;line-height:1.05;font-size:14px;color:#C2DDD0;white-space:nowrap}.gem b{font:800 29px/1 'Saira Condensed',sans-serif;color:#fff;display:block}.gem b i{font-style:normal;font-size:18px;color:var(--gold);margin-left:4px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tiles.f{grid-template-columns:repeat(5,1fr)}.tile{background:var(--card);border-radius:13px;text-align:center;padding:4px 2px 9px;font-weight:600;font-size:14.5px;line-height:1.2}.tile img{width:100%;aspect-ratio:1;display:block}.tile span{display:block;font-weight:400;font-size:13px;color:var(--mut)}.tile.on{box-shadow:inset 0 0 0 2.5px var(--gold)}
+.dock{position:sticky;bottom:calc(72px + var(--bot));z-index:4;background:#0A1B17f2;border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:16px}
+.ch{background:var(--gold);color:var(--ink)}.ch .mut{color:#5B4510}.ch .btn{background:#E0AB34}.ch .btn.go{background:var(--ink);color:#fff}.ch .chip{background:#E0AB34}.ch .chip.on{background:var(--ink);color:#fff}.ch .step button{background:#E0AB34}.ch .step b{font-size:76px}
+.coins{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:12px 0}.coins i{aspect-ratio:1;border-radius:50%;background:#17332C;box-shadow:inset 0 0 0 2px #28493F}.coins i.on{background:var(--gold);box-shadow:inset 0 0 0 3px #C08F22}
+.up{position:fixed;inset:0;z-index:20;background:radial-gradient(circle 420px at 50% 42%,var(--hue),#04100D);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}.up img{width:270px;height:270px;animation:pop .7s cubic-bezier(.2,1.4,.4,1)}.up b{font:800 104px/.9 'Saira Condensed',sans-serif}@keyframes pop{from{transform:scale(.3);opacity:0}}
+.mid{padding:90px 24px;text-align:center}@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style></head><body><div id="app"><div class="mid mut">Loading</div></div>
+<script>/*CRYSTALS*/</script>
+<script>
+const tg = window.Telegram && Telegram.WebApp, $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)], esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const num = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ","), pl = (n, w) => `${num(n)} ${w}${n === 1 ? "" : "s"}`, cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const MONTH = "January February March April May June July August September October November December".split(" "), DAY = "Sun Mon Tue Wed Thu Fri Sat".split(" "), nice = (d) => `${+d.slice(8)} ${MONTH[+d.slice(5, 7) - 1].slice(0, 3)}`;
+const add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), wd = (d) => new Date(d + "T00:00Z").getUTCDay(), when = (d) => (d === D.today ? "Today" : d === add(D.today, -1) ? "Yesterday" : `${DAY[wd(d)]}, ${nice(d)}`);
+const time = (m) => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+const STATS = ["Discipline", "Strength", "Core", "Endurance", "Power"], HUE = { emerald: "#0E3B31", ruby: "#4A1220", sapphire: "#10265E", amethyst: "#3C1B5C", topaz: "#4A3510", lime: "#2B4210", rose: "#4A2234", ice: "#1C3E4A", sunset: "#4F2030", aurora: "#2C2468", night: "#23262E", diamond: "#2C3138" };
+const A = (o) => `data-a='${esc(JSON.stringify(o)).replace(/'/g, "&#39;")}'`;
+let D = null, tab = "today", busy = false, month = "", TRY = null, PTS = null, C = null, E = null, start = 0, drafts = { ask: "", code: "", rn: "", rp: "" };
+
+// ----- talking to the bot -----
+async function call(b) {
+  if (busy) return null;
+  busy = true; $$(".btn").forEach((x) => (x.disabled = true));
+  let r;
+  try { r = await (await fetch("me/api", { method: "POST", headers: { "content-type": "application/json", "x-init": (tg && tg.initData) || "" }, body: JSON.stringify(b) })).json(); }
+  catch { r = { error: "No connection. Check before you try again, it may have arrived." }; }
+  busy = false;
+  if (r.gone) { $("#app").innerHTML = `<div class="mid"><h1>Everything is deleted</h1><p class="mut" style="margin-top:14px">Thanks for training with us. If you ever come back, send /start and you begin fresh.</p></div>`; $$(".shade").forEach((x) => x.remove()); return r; }
+  if (r.data) { D = r.data; PTS = { ...D.pts }; for (const b of later.values()) { D.set[b.k] = b.v; if (b.k === "goal") D.goal = b.v; } }
+  if (!D) { $("#app").innerHTML = `<div class="mid"><h1>Can't open this</h1><p class="mut" style="margin-top:14px">${esc(r.error || "")}</p></div>`; return r; }
+  draw(true);
+  if (r.error) toast(r.error, null, true); else if (r.say) toast(r.say, r.undo);
+  if (r.news && r.news.length) party(r.news);
+  if (tg && tg.HapticFeedback && b.a !== "home") tg.HapticFeedback.notificationOccurred(r.error ? "error" : "success");
+  return r;
+}
+// Quick taps are shown at once and saved together, a moment after the last one.
+const later = new Map(); let lt;
+function soon(b) { later.set(b.k, b); clearTimeout(lt); lt = setTimeout(sendLater, 900); }
+async function sendLater() { clearTimeout(lt); while (later.size) { if (busy) { lt = setTimeout(sendLater, 300); return; } const [k, b] = later.entries().next().value; later.delete(k); await call(b); } }
+document.addEventListener("visibilitychange", () => { if (document.hidden) sendLater(); });
+let tt;
+function toast(text, undo, bad) {
+  $$(".toast").forEach((x) => x.remove());
+  const e = document.createElement("div"); e.className = "toast" + (bad ? " err" : ""); e.setAttribute("role", "status");
+  e.innerHTML = `<span>${esc(text)}</span>${undo ? `<button ${A(undo)}>Undo</button>` : ""}`;
+  document.body.append(e); clearTimeout(tt); tt = setTimeout(() => e.remove(), undo ? 9000 : bad ? 6000 : 3000);
+}
+function sheet(html) { close(); const e = document.createElement("div"); e.className = "shade"; e.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; document.body.append(e); bb(); setTimeout(work, 30); return e; }
+function close() { $$(".shade,.toast").forEach((x) => x.remove()); E = null; bb(); }
+const bb = () => { if (tg && tg.BackButton) ($(".shade") || TRY || tab !== "today" ? tg.BackButton.show() : tg.BackButton.hide()); };
+function party(news) {
+  const n = news[0], e = document.createElement("div"); e.className = "up";
+  e.innerHTML = n.k === "level" ? `${gem({ ...D.look }, 420)}<div class="gold c" style="font-weight:700;font-size:30px;margin-top:6px">Level up</div><b>${n.to}</b><p style="margin-top:14px">${n.opened.length ? `${n.opened.join(" and ")} crystal is open. ` : ""}You have ${pl(D.points, "point")} to spend.</p>` : `${gem({ ...D.look }, 420)}<h1 style="margin-top:10px">${esc(n.name)}</h1><p style="margin-top:12px;max-width:300px">${esc(n.text)}</p>`;
+  e.innerHTML += `<button class="btn go big" style="max-width:300px" data-next>Nice</button>`;
+  e.onclick = (x) => { if (x.target.closest("[data-next]")) { e.remove(); if (news.length > 1) party(news.slice(1)); } };
+  document.body.append(e); setTimeout(work, 10);
+}
+
+// ----- crystals -----
+const pics = {}, queue = [];
+function gem(L, n = 170, extra = "") { const l = { kind: L.kind, col: L.col, vals: L.vals, gold: L.gold || 0 }, key = JSON.stringify(l) + n; if (!pics[key] && !queue.some((q) => q.key === key)) queue[n > 200 ? "unshift" : "push"]({ key, l, n }); return `<img alt="" ${extra} data-g='${key}' src="${pics[key] || "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="}">`; }
+let working = false;
+function work() {
+  if (working) return; const q = queue.shift(); if (!q) return; working = true;
+  const c = document.createElement("canvas"); c.id = "work"; c.width = c.height = q.n; c.style.display = "none"; document.body.append(c);
+  try { gems([{ id: "work", ...q.l }], q.n > 200 ? 480 : 110); pics[q.key] = c.toDataURL(); } catch {}
+  c.remove(); $$("[data-g]").forEach((i) => { if (i.dataset.g === q.key && pics[q.key]) i.src = pics[q.key]; });
+  working = false; if (queue.length) setTimeout(work, 24);
+}
+const crad = (v) => (100 + v * 5.3) / 360;
+const tips = (kind, vals) => vals.map((v, i) => { if (kind === "crown") { const t = ([0, 27, 54, -54, -27][i] * Math.PI) / 180, L = (0.42 + crad(v) * 1.08) * [1.12, 1.05, 0.78, 0.78, 1.05][i]; return [Math.sin(t) * (0.1 + L), 0.84 - Math.cos(t) * L]; } const t = ((-90 + 72 * i) * Math.PI) / 180, r = crad(v) * (kind === "star" ? 0.99 : 1); return [r * Math.cos(t), r * Math.sin(t)]; });
+const shape = (s) => { const m = Math.max(50, ...Object.values(s)); return STATS.map((k) => Math.round((s[k] / m) * 50)); };
+
+// ----- today -----
+function today() {
+  const d = D.days[D.today], ran = D.runs.filter((r) => r.date === D.today), hi = D.hour < 5 ? "Hello" : D.hour < 12 ? "Good morning" : D.hour < 18 ? "Good afternoon" : "Good evening", n = D.weekDays.length, m = Object.keys(D.days).filter((x) => x.startsWith(D.today.slice(0, 7)) && D.days[x].type === "gym").length;
+  let q;
+  if (d && d.type === "gym") q = `<div class="mint small" style="color:var(--mint)">Done today</div><h3>${esc(d.muscles.join(" and ") || "Workout")}</h3><p class="mut">${[d.place, d.minutes ? time(d.minutes) : ""].filter(Boolean).map(esc).join(", ") || "Great work. Rest well."}</p><div class="two"><button class="btn" data-day="${D.today}">Change</button><button class="btn" data-lift>Add a lift</button>${D.runOn ? `<button class="btn" data-run>Add a run</button>` : ""}</div>`;
+  else if (d && d.type === "rest") q = `<h3>Rest day</h3><p class="mut">Muscles grow while you rest.</p><div class="two"><button class="btn" data-day="${D.today}">I trained after all</button><button class="btn" ${A({ a: "day", date: D.today, info: null })}>Undo rest day</button></div>`;
+  else q = `<div class="small mut">${ran.length ? "You ran today. If you also train:" : D.quest.double ? "Double XP today" : "Idea for today"}</div><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h3>${esc(D.quest.muscles.join(" and ") || "Any workout")}</h3><b class="c gold" style="font-size:23px;white-space:nowrap">+${D.quest.xp} XP</b></div>
+<button class="btn go big" ${A({ a: "day", date: D.today, info: { type: "gym", muscles: D.quest.muscles, place: D.place } })}>I trained this</button><div class="two"><button class="btn" data-day="${D.today}">Something else</button><button class="btn" ${A({ a: "swap" })}>Another idea</button>${D.runOn ? `<button class="btn" data-run>I ran</button>` : ""}<button class="btn" ${A({ a: "day", date: D.today, info: { type: "rest" } })}>Rest day</button></div>`;
+  return `<div class="top"><div class="wrap" style="display:flex;align-items:center"><div style="flex:1"><div class="mut">${hi}, ${esc(D.me.name)}</div><div style="display:flex;align-items:flex-end;gap:9px;margin-top:10px"><span class="c" style="font-weight:800;font-size:92px;line-height:.76">${D.level}</span><span class="c gold" style="font-weight:600;font-size:22px;line-height:1">Level</span></div></div><button data-t="crystal" aria-label="Open my crystal" style="width:168px;height:160px;margin:-8px -10px -14px 0">${gem(D.look, 420, 'style="width:168px;height:168px"')}</button></div>
+<div class="wrap" style="padding-top:14px"><div class="bar"><u style="width:${Math.max(2, (D.into / D.need) * 100)}%"></u></div><div style="display:flex;justify-content:space-between;margin-top:6px"><span class="gold" style="font-weight:600">${num(D.left)} XP to level ${D.level + 1}</span><span class="mut">${num(D.coins)} coins</span></div></div></div>
+<div class="wrap">${D.rest ? `<div class="card" style="margin-bottom:12px"><h3>You're on a break</h3><p class="mut">Your streak is safe until ${nice(D.rest)}. No messages until then.</p><button class="btn big" ${A({ a: "break", days: 0 })}>I'm back</button></div>` : ""}
+<div class="card">${q}</div>${chal()}
+<h2>This week: ${n >= 3 ? `${pl(n, "day")}, quest done` : `${n} of 3 days`}</h2><div class="wk">${[0, 1, 2, 3, 4, 5, 6].map((i) => { const x = add(D.week, i); return `<div class="${D.weekDays.includes(x) ? "y" : ""} ${x === D.today ? "t" : ""}"><i></i>${DAY[wd(x)][0]}</div>`; }).join("")}</div><p class="mut small" style="margin-top:8px">${D.streak > 1 ? `${D.streak} weeks in a row. ` : ""}Any 3 days count, also runs.</p>
+<h2>${MONTH[+D.today.slice(5, 7) - 1]}: ${m} of ${D.goal}</h2><div class="bar"><u style="width:${Math.min(100, (m / D.goal) * 100)}%"></u></div></div>`;
+}
+
+const exOf = (k) => D.exercises.find((e) => e.k === k), exName = (k) => (exOf(k).hold ? "seconds of plank" : exOf(k).n);
+function chal() {
+  const h = D.ch, won = h.log.find((x) => x.ok), wait = h.log.find((x) => x.wait), skip = h.log.find((x) => x.skip), box = (x) => `<div class="card ch">${x}</div>`;
+  if (D.rest) return "";
+  if (!h.on) return D.set.challenges ? "" : `<div class="card"><h3>Challenges are off</h3><p class="mut">You turned them off. They stay off until you want them.</p><button class="btn big" ${A({ a: "set", k: "challenges", v: true })}>Turn them on</button></div>`;
+  if (won) return `<div class="card"><div class="small" style="color:var(--mint)">Challenge done</div><h3>${esc(cap(won.what))}</h3></div>`;
+  if (wait) return `<div class="card"><h3>${esc(cap(wait.what))}</h3><p class="mut">Perfecto will take a look, then you get the XP.</p></div>`;
+  if (h.now && h.now.acc) {
+    const x = h.now, hold = exOf(x.ex).hold;
+    if (!start) start = Date.now() - Math.max(0, Math.min(36e5, Date.now() - x.acc));
+    if (x.mode === "count" && !hold) return box(`<h3>${cap(exName(x.ex))}</h3><div class="c" style="font-weight:800;font-size:88px;line-height:1;text-align:center">${x.done || 0}<span style="font-size:40px"> of ${x.n}</span></div><p class="mut" style="text-align:center">Phone on the floor. Tap after every 5.</p><button class="btn go big" ${A({ a: "ch-five" })}>5 more done</button><button class="btn big" ${A({ a: "ch-skip" })}>Stop</button>`);
+    return box(`<h3>${x.n} ${exName(x.ex)}</h3><div class="c" id="clock" data-n="${hold ? x.n : 0}" style="font-weight:800;font-size:88px;line-height:1.05;text-align:center">0:00</div><button class="btn go big" ${A({ a: "ch-done" })}>Done</button><button class="btn big" ${A({ a: "ch-skip" })}>Stop</button>`);
+  }
+  start = 0;
+  if (skip && !h.now) return `<div class="card"><h3>No challenge today</h3><p class="mut">That's fine. You lost nothing.</p><button class="btn big" ${A({ a: "ch-unskip" })}>Do one anyway</button></div>`;
+  if (!C) C = { ex: h.now ? h.now.ex : D.todayEx, n: h.now ? h.now.n : exOf(D.todayEx).n0 };
+  return box(`<div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><h3>${h.now ? `Sudden challenge${h.now.from ? ` from ${esc(h.now.from)}` : ""}` : "Want a quick challenge?"}</h3></div><p class="mut">+40 XP, +50 coins. You choose what and how many.</p><div class="chips" style="margin:12px 0">${D.exercises.map((e) => `<button class="chip ${e.k === C.ex ? "on" : ""}" data-ex="${e.k}">${cap(e.n)}</button>`).join("")}</div>
+<div class="step"><button data-n="-5" aria-label="5 fewer">−</button><b>${C.n}</b><button data-n="5" aria-label="5 more">+</button></div><p class="mut" style="text-align:center">${exName(C.ex)}</p><button class="btn go big" ${A({ a: "ch-start", ex: C.ex, n: C.n })}>Start</button><button class="btn big" ${A({ a: "ch-skip", day: true })}>Not today</button>`);
+}
+
+// ----- crystal -----
+function crystal() {
+  const s = { ...D.stats }; for (const k of STATS) s[k] += (PTS[k] || 0) - (D.pts[k] || 0);
+  const vals = shape(s), L = { kind: TRY ? TRY.kind : D.look.kind, col: TRY ? TRY.col : D.look.col, vals, gold: D.look.gold }, T = tips(L.kind, vals), at = (v) => 50 + (v / 1.05) * 41;
+  const labs = STATS.map((k, i) => { const [x, y] = T[i], X = at(x), Y = at(y), up = D.stats[k] - D.was[k] ; const st = i === 0 ? `left:${X}%;top:${Math.max(0, Y - 14)}%;transform:translateX(-50%);text-align:center` : i === 1 || i === 2 ? `right:0;top:${Math.min(88, Y - (i === 1 ? 10 : -1))}%;text-align:right` : `left:0;top:${Math.min(88, Y - (i === 4 ? 10 : -1))}%`; return `<div style="${st}">${k}<b>${s[k]}${up > 0 && !changed() ? `<i>+${up}</i>` : ""}</b></div>`; }).join("");
+  const old = D.wasVals && !TRY && !changed() && L.kind !== "crown" ? `<svg viewBox="-1.05 -1.05 2.1 2.1"><path d="M${tips(L.kind, D.wasVals).map((p) => p.map((q) => q.toFixed(3)).join(",")).join("L")}Z" fill="none" stroke="#fff" stroke-width=".014" stroke-linejoin="round"/></svg>` : "";
+  const used = Object.values(PTS).reduce((a, b) => a + b, 0), have = 3 * (D.level - 1), next = D.rewards.find((r) => D.stats.Discipline < r.at);
+  const t = TRY && D.types.find((x) => x.k === TRY.kind), c = TRY && D.colours.find((x) => x.k === TRY.col), mine = TRY && TRY.kind === D.look.kind && TRY.col === D.look.col;
+  let dock = "";
+  if (TRY && !mine) {
+    const short = c.p - D.coins, no = !t.open ? `${t.n} opens at level ${t.lv}` : !c.own && c.lv ? `${c.n} opens at level ${c.lv}` : !c.own && short > 0 ? `${num(short)} more coins, about ${pl(Math.ceil(short / 100), "workout")}` : "";
+    dock = `<div class="dock"><b class="c" style="font-weight:700;font-size:23px">${c.n} ${t.n}</b><div class="mut small">${no || (c.own ? "Yours to wear" : `${num(c.p)} coins, ${num(D.coins - c.p)} left after`)}</div><div class="two">${no ? "" : c.own ? `<button class="btn go" ${A({ a: "wear", kind: TRY.kind, col: TRY.col })}>Wear it</button>` : `<button class="btn go" ${A({ a: "buy", col: TRY.col, kind: TRY.kind })}>Buy for ${num(c.p)}</button>`}<button class="btn" data-mine>Back to mine</button></div></div>`;
+  }
+  return `<div class="top" style="--hue:${HUE[L.col]};background:radial-gradient(circle 290px at 50% 220px,var(--hue),var(--bg))"><div class="wrap"><div style="display:flex;justify-content:space-between;align-items:baseline"><h1>${TRY && !mine ? "Trying on" : esc(D.me.name)}</h1><span class="gold" style="font-weight:600">${esc(D.title) || `Level ${D.level}`}</span></div><div class="gem" style="margin-top:14px">${gem(L, 420)}${old}${labs}</div>${old ? `<p class="mut small" style="text-align:center">White line: you 30 days ago</p>` : ""}</div></div>
+<div class="wrap">${have ? `<h2>${have - used ? `${pl(have - used, "point")} to spend` : "Your points"}</h2><p class="mut small" style="margin:-4px 0 8px">Move them any time, it's free. Discipline is only earned.</p><div class="card">${STATS.slice(1).map((k) => `<div class="row" style="padding:8px 0"><div><b>${k}</b><span>${PTS[k] || 0} of your points</span></div><div class="step" style="flex:0 0 auto"><button data-pt="${k},-1" aria-label="Take one from ${k}" ${PTS[k] ? "" : "disabled style='opacity:.35'"}>−</button><button data-pt="${k},1" aria-label="Add one to ${k}" ${used < have ? "" : "disabled style='opacity:.35'"}>+</button></div></div>`).join("")}${changed() ? `<div class="two"><button class="btn go" ${A({ a: "pts", pts: PTS })}>Save</button><button class="btn" data-ptback>Cancel</button></div>` : used ? `<button class="btn thin" style="margin-top:10px" data-ptzero>Take all points back</button>` : ""}</div>` : ""}
+<h2>Type</h2><div class="tiles f">${D.types.map((x) => `<button class="tile ${L.kind === x.k ? "on" : ""}" data-kind="${x.k}">${gem({ ...D.look, kind: x.k, gold: 0 }, 130)}${x.n}<span>${x.open ? "Yours" : `Level ${x.lv}`}</span></button>`).join("")}</div>
+<h2>Colour</h2><p class="mut small" style="margin:-4px 0 10px">Tap any to try it on. Nothing is bought until you say so.</p><div class="tiles">${D.colours.map((x) => `<button class="tile ${L.col === x.k ? "on" : ""}" data-col="${x.k}">${gem({ ...D.look, col: x.k, gold: 0 }, 150)}${x.n}<span>${x.own ? "Yours" : x.lv ? `Level ${x.lv}` : num(x.p)}</span></button>`).join("")}</div>${dock}
+<h2>Discipline ${D.stats.Discipline}</h2><p class="mut small" style="margin:-4px 0 8px">${next ? `${next.at - D.stats.Discipline} more to ${next.n}. ` : "You have every reward. "}It grows when you show up.</p><div class="card">${D.rewards.map((r) => `<div class="row"><div><b class="${D.stats.Discipline >= r.at ? "gold" : ""}">${r.at}: ${r.n}</b><span>${esc(r.text)}</span></div>${D.stats.Discipline >= r.at ? "✓" : ""}</div>`).join("")}${D.dbl ? `<button class="btn go big" ${A({ a: "dbl" })}>Use this month's double XP today</button>` : ""}</div></div>`;
+}
+const changed = () => STATS.some((k) => (PTS[k] || 0) !== (D.pts[k] || 0));
+
+// ----- progress -----
+function progress() {
+  if (!month) month = D.today.slice(0, 7);
+  const [y, m] = month.split("-").map(Number), lead = (wd(`${month}-01`) + 6) % 7, len = new Date(Date.UTC(y, m, 0)).getUTCDate(), low = add(D.today, -30);
+  let cells = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((x) => `<em>${x}</em>`).join("") + "<i></i>".repeat(lead), n = 0, mins = 0;
+  for (let i = 1; i <= len; i++) { const d = `${month}-${String(i).padStart(2, "0")}`, x = D.days[d], r = D.runs.find((q) => q.date === d), g = x && x.type === "gym"; if (g) { n++; mins += x.minutes; } const body = `<b>${i}</b>${g ? x.muscles.slice(0, 2).map((z) => esc(z).slice(0, 9)).join("<br>") || "Gym" : r ? (r.km ? `${r.km} km` : "Cardio") : x ? "Rest" : ""}`, cls = `${g ? "y" : r ? "r" : ""} ${d === D.today ? "t" : ""}`; cells += d > D.today ? `<u>${body}</u>` : `<button class="${cls}" data-day="${d}" aria-label="${when(d)}">${body}</button>`; }
+  const km = Math.round(D.runs.filter((r) => r.date.startsWith(month)).reduce((a, r) => a + r.km, 0) * 10) / 10, go = (k) => new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7);
+  return `<div class="wrap"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px"><button class="btn" data-m="${go(-1)}" aria-label="Month before">‹</button><h1>${MONTH[m - 1]} ${y}</h1><button class="btn" data-m="${go(1)}" aria-label="Next month" ${month >= D.today.slice(0, 7) ? "disabled" : ""}>›</button></div>
+<div style="margin:16px 0 8px;display:flex;justify-content:space-between"><b class="c" style="font-size:25px">${n} of ${D.goal} workouts</b><span class="mut">${[mins ? time(mins) : "", km ? `${km} km` : ""].filter(Boolean).join(", ")}</span></div><div class="bar" style="margin-bottom:14px"><u style="width:${Math.min(100, (n / D.goal) * 100)}%"></u></div><div class="cal">${cells}</div><p class="mut small" style="margin-top:8px">Tap a day to change it. You can change the last 30 days.</p>
+<h2>${D.today.slice(0, 4)}: ${D.year.n} of ${D.year.of}</h2><div class="bar"><u style="width:${Math.min(100, (D.year.n / D.year.of) * 100)}%"></u></div><p class="mut small" style="margin-top:8px">${num(D.all)} workouts in total</p>
+<h2>Records</h2><div class="card">${D.prs.length ? D.prs.sort((a, b) => b.kg - a.kg).map((r) => `<div class="row"><div><b>${esc(cap(r.n))}</b><span>${/^\d/.test(r.date) ? nice(r.date) : esc(r.date || "")}</span></div><b class="c gold" style="font-size:24px">${r.kg} kg x ${r.reps}</b></div>`).join("") : `<p class="mut">Your best lifts show up here.</p>`}<button class="btn big" data-lift>Add a lift</button></div>
+${D.lifts.length ? `<h2>Last lifts</h2><div class="card">${[...D.lifts].reverse().slice(0, 6).map((l) => `<div class="row"><div><b>${esc(cap(l.name))} ${l.kg} kg x ${l.reps}</b><span>${when(l.date)}</span></div><button class="btn thin" ${A({ a: "dellift", i: l.i })}>Remove</button></div>`).join("")}</div>` : ""}
+${D.runOn ? `<h2>Runs and cardio</h2><div class="card">${[...D.runs].reverse().slice(0, 6).map((r) => `<div class="row"><div><b>${r.km ? `${r.km} km` : "Cardio"}, ${time(r.min)}</b><span>${when(r.date)}${r.km ? `, ${Math.floor(r.min / r.km)}:${String(Math.floor(((r.min / r.km) % 1) * 60)).padStart(2, "0")} per km` : ""}</span></div><button class="btn thin" ${A({ a: "delrun", i: r.i })}>Remove</button></div>`).join("") || `<p class="mut">Run on the street or a treadmill, both count.</p>`}<button class="btn big" data-run>Add a run</button></div>` : ""}</div>`;
+}
+
+// ----- shop -----
+function shop() {
+  if (!D.shop) return `<div class="wrap"><h1>Shop</h1><p class="mut" style="margin-top:12px">The shop is closed for you right now.</p></div>`;
+  const g = D.reward, on = g ? Math.min(30, Math.floor((30 * D.coins) / g.price)) : 0, short = D.price.shield - D.coins;
+  return `<div class="wrap"><div style="display:flex;justify-content:space-between;align-items:baseline"><h1>Shop</h1><b class="c gold" style="font-size:30px">${num(D.coins)} coins</b></div><p class="mut" style="margin-top:8px">A workout or run pays 100, a challenge pays 50. XP is never for sale.</p>
+${D.undo.length ? `<div class="card" style="margin-top:16px"><h3>Changed your mind?</h3><p class="mut small">You can undo a purchase for one day.</p>${D.undo.map((u) => `<div class="row"><div><b>${esc(u.what)}</b><span>${num(u.n)} coins</span></div><button class="btn" ${A({ a: "unbuy", id: u.id })}>Give back</button></div>`).join("")}</div>` : ""}
+<h2>Crystal colours</h2><div class="tiles">${D.colours.filter((c) => !c.own).slice(0, 8).map((c) => `<button class="tile" data-col="${c.k}">${gem({ ...D.look, col: c.k, gold: 0 }, 150)}${c.n}<span>${c.lv ? `Level ${c.lv}` : num(c.p)}</span></button>`).join("") || `<p class="mut" style="grid-column:1/-1">You own every colour.</p>`}</div>
+<h2>My own reward</h2><div class="card">${g ? `<h3>${esc(g.name)}</h3><div class="coins">${Array.from({ length: 30 }, (_, i) => `<i class="${i < on ? "on" : ""}"></i>`).join("")}</div><p>${num(Math.min(D.coins, g.price))} of ${num(g.price)} coins${D.coins >= g.price ? "" : `, about ${pl(Math.ceil((g.price - D.coins) / 100), "workout")} left`}</p>${D.coins >= g.price ? `<button class="btn go big" data-claim>I bought it for myself</button>` : ""}<div class="two"><button class="btn" data-goal>Change</button><button class="btn" ${A({ a: "goal", name: null })}>Remove</button></div>` : `<p>Pick something real, like new gloves. When you have the coins, you go and buy it for yourself.</p><button class="btn go big" data-goal>Choose my reward</button>`}</div>
+<h2>Help</h2><div class="card"><div class="row"><div><b>Streak shield</b><span>Covers one empty week. You have ${D.shields}</span></div><button class="btn ${D.shieldUsed || short > 0 ? "" : "go"}" ${A({ a: "shield" })} ${D.shieldUsed || short > 0 ? "disabled" : ""}>${D.shieldUsed ? "Next month" : num(D.price.shield)}</button></div></div>
+<h2>Challenge a friend</h2><div class="card">${D.friends.length ? D.friends.map((f) => `<div class="row"><div><b>${esc(f.name)}</b><span>${f.can ? "Gets a surprise challenge" : "Doesn't want challenges now"}</span></div><button class="btn" data-sendch="${f.id}" ${f.can && D.coins >= D.price.challenge ? "" : "disabled"}>${D.price.challenge ? num(D.price.challenge) : "Free"}</button></div>`).join("") : `<p class="mut">Add a friend first.</p><button class="btn big" data-t="me">Go to friends</button>`}</div></div>`;
+}
+
+// ----- me -----
+function me() {
+  const s = D.set, sw = (k, t, x) => `<div class="row"><div><b>${t}</b><span>${x}</span></div><button class="sw ${s[k] ? "on" : ""}" role="switch" aria-checked="${s[k]}" aria-label="${t}" ${A({ a: "set", k, v: !s[k] })}></button></div>`;
+  const board = [{ name: "You", month: Object.keys(D.days).filter((x) => x.startsWith(D.today.slice(0, 7)) && D.days[x].type === "gym").length, me: true, look: D.look, level: D.level }, ...D.friends.filter((f) => f.open)].sort((a, b) => b.month - a.month), hid = D.friends.filter((f) => !f.open);
+  const hours = [[10, 20, "10 to 20"], [7, 12, "Morning"], [12, 17, "Daytime"], [17, 22, "Evening"]];
+  return `<div class="wrap"><h1>${esc(D.me.name)}</h1>${D.me.admin ? `<button class="btn big" data-admin>Open admin</button>` : ""}
+<h2>Friends this month</h2><div class="card">${board.map((f, i) => `<${f.me ? "div" : `button data-friend="${f.id}"`} class="row">${gem(f.look, 130)}<div><b>${i + 1}. ${esc(f.name)}</b><span>Level ${f.level}</span></div><b class="c gold" style="font-size:22px">${pl(f.month, "workout")}</b></${f.me ? "div" : "button"}>`).join("")}${hid.map((f) => `<button class="row" data-friend="${f.id}">${gem(f.look, 130)}<div><b>${esc(f.name)}</b><span>Keeps their training private</span></div></button>`).join("")}</div>
+<div class="card"><h3>Add a friend</h3><p class="mut small">Your code is <b style="color:var(--txt);letter-spacing:.06em">${esc(D.code)}</b>. Send it to them, or type theirs.</p><div class="two"><button class="btn" data-copy>Copy my code</button></div><div style="display:flex;gap:8px;margin-top:10px"><input class="in" id="code" maxlength="12" autocapitalize="characters" autocomplete="off" placeholder="Their code" aria-label="Friend's code" value="${esc(drafts.code)}"><button class="btn go" data-addf>Add</button></div></div>
+<h2>My plan</h2><div class="card"><div class="mut small">Workouts a month</div><div class="step" style="margin:8px 0 16px"><button data-goalstep="-1" aria-label="One fewer" ${s.goal > 1 ? "" : "disabled"}>−</button><b>${s.goal}</b><button data-goalstep="1" aria-label="One more" ${s.goal < 31 ? "" : "disabled"}>+</button></div><div class="mut small" style="margin-bottom:8px">My training days. I only remind you on these</div><div class="chips">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="chip ${s.gymDays.includes(d) ? "on" : ""}" data-gd="${d}" aria-pressed="${s.gymDays.includes(d)}">${DAY[d]}</button>`).join("")}</div></div>
+<h2>Take a break</h2><div class="card">${D.rest ? `<p>You're on a break until ${nice(D.rest)}. Your streak is safe.</p><button class="btn go big" ${A({ a: "break", days: 0 })}>I'm back</button>` : `<p>Sick, injured, travelling or just tired? No messages, and your streak stays safe.</p><div class="chips" style="margin-top:12px">${[[3, "3 days"], [7, "1 week"], [14, "2 weeks"], [30, "1 month"], [90, "3 months"]].map(([n, t]) => `<button class="chip" ${A({ a: "break", days: n })}>${t}</button>`).join("")}</div>`}</div>
+<h2>Messages I want</h2><div class="card">${sw("morning", "Morning idea", "What to train, on your training days")}${sw("nudges", "Friend trained", "When a friend trains before you")}${sw("weekly", "Sunday report", "Your week in one message")}${sw("challenges", "Sudden challenges", "About 5 days a week")}${s.challenges ? `<div style="padding-top:12px"><div class="mut small" style="margin-bottom:8px">Only between these hours</div><div class="chips">${hours.map(([a, b, t]) => `<button class="chip ${s.chFrom === a && s.chTo === b ? "on" : ""}" ${A({ a: "set", k: "hours", v: [a, b] })}>${t}</button>`).join("")}</div></div>` : ""}</div>
+<h2>What others see</h2><div class="card">${sw("shareDays", "Friends see my training", "Level, calendar and the friends list")}${s.shareDays ? sw("sharePrs", "Friends see my records", "Your best lifts") : ""}<p class="mut small" style="padding-top:12px">Perfecto runs the bot. His admin app shows your training days, level, coins and challenge times. It doesn't show your weights, body weight, photos or run distances. Only a lift that looks like a typing mistake shows up there.</p></div>
+<h2>Ask Perfecto</h2><div class="card"><textarea class="in" id="ask" maxlength="1000" aria-label="Question" placeholder="A question, an idea or a problem">${esc(drafts.ask)}</textarea><button class="btn big" data-ask>Send</button></div>
+<h2>My data</h2><div class="card"><p class="mut">It belongs to you.</p><button class="btn big" ${A({ a: "export" })}>Send me everything as a file</button>${D.me.admin ? "" : `<button class="btn bad big" data-erase>Delete my account</button>`}</div></div>`;
+}
+
+// ----- pop-ups -----
+function daySheet(date) {
+  const x = D.days[date], runs = D.runs.filter((r) => r.date === date), lifts = D.lifts.filter((r) => r.date === date), open = date >= add(D.today, -30);
+  const st = { date, muscles: x && x.type === "gym" ? [...x.muscles] : [], place: x && x.type === "gym" ? x.place : D.place, minutes: x ? x.minutes || "" : "" };
+  const e = sheet(""); E = st; const box = e.firstChild;
+  const all = [...new Set([...D.muscles, ...st.muscles])], places = [...new Set([...D.places, st.place].filter(Boolean))];
+  E.paint = () => {
+    box.innerHTML = `<h2>${when(date)}</h2>${x ? "" : `<p class="mut">Nothing saved yet.</p>`}${open ? `<h4>What did you train?</h4><div class="chips">${all.map((m) => `<button class="chip ${st.muscles.includes(m) ? "on" : ""}" data-mu="${esc(m)}" aria-pressed="${st.muscles.includes(m)}">${esc(m)}</button>`).join("")}</div><h4>Where? (optional)</h4><div class="chips">${places.map((m) => `<button class="chip ${st.place === m ? "on" : ""}" data-place="${esc(m)}">${esc(m)}</button>`).join("")}</div><input class="in" id="place" maxlength="30" style="margin-top:8px" placeholder="Another place" aria-label="Another place" value="${places.includes(st.place) ? "" : esc(st.place)}"><h4>Minutes (optional)</h4><input class="in" id="mins" inputmode="numeric" maxlength="3" aria-label="Minutes" value="${st.minutes || ""}">
+<button class="btn go big" data-saveday>${x && x.type === "gym" ? "Save changes" : "Save workout"}</button><div class="two">${x && x.type === "rest" ? "" : `<button class="btn" data-dayact="rest">Rest day</button>`}${x ? `<button class="btn" data-dayact="clear">Clear this day</button>` : ""}<button class="btn thin" data-close>Close</button></div>` : `<p style="margin:10px 0">${x ? (x.type === "gym" ? esc(x.muscles.join(", ") || "Workout") : "Rest day") : ""}</p><p class="mut small">Only the last 30 days can be changed.</p><button class="btn big" data-close>Close</button>`}
+${runs.map((r) => `<div class="row"><div><b>${r.km ? `${r.km} km` : "Cardio"}, ${time(r.min)}</b></div><button class="btn thin" ${A({ a: "delrun", i: r.i })}>Remove</button></div>`).join("")}${lifts.map((l) => `<div class="row"><div><b>${esc(cap(l.name))} ${l.kg} kg x ${l.reps}</b></div><button class="btn thin" ${A({ a: "dellift", i: l.i })}>Remove</button></div>`).join("")}`;
+  };
+  E.paint();
+}
+const dates = (d) => `<h4>When?</h4><div class="chips">${[0, 1, 2].map((n) => { const x = add(D.today, -n); return `<button class="chip ${d === x ? "on" : ""}" data-date="${x}">${when(x)}</button>`; }).join("")}</div>`;
+function runSheet() { const e = sheet(""); E = { date: D.today, km: "", min: "" }; E.paint = () => { e.firstChild.innerHTML = `<h2>Add a run</h2><p class="mut">For a treadmill, bike or other cardio, the minutes are enough.</p><h4>Kilometres (optional)</h4><input class="in" id="km" inputmode="decimal" maxlength="6" placeholder="5" aria-label="Kilometres" value="${esc(E.km)}"><h4>Minutes</h4><input class="in" id="rmin" inputmode="decimal" maxlength="6" placeholder="28" aria-label="Minutes" value="${esc(E.min)}">${dates(E.date)}<button class="btn go big" data-saverun>Save run</button><button class="btn big thin" data-close>Close</button>`; }; E.paint(); }
+function liftSheet() { const last = D.lifts[D.lifts.length - 1], names = [...new Set([...D.lifts].reverse().map((l) => l.name).concat(D.prs.map((p) => p.n), ["bench", "squat", "deadlift"]))].slice(0, 7), e = sheet(""); const was = (n) => [...D.lifts].reverse().find((l) => l.name === n); E = { date: D.today, name: last ? last.name : "bench", kg: last ? last.kg : 20, reps: last ? last.reps : 8, was };
+  E.paint = () => { const w = was(E.name); e.firstChild.innerHTML = `<h2>Add a lift</h2><div class="chips" style="margin-top:12px">${names.map((n) => `<button class="chip ${E.name === n ? "on" : ""}" data-ln="${esc(n)}">${esc(cap(n))}</button>`).join("")}</div><input class="in" id="lname" maxlength="30" style="margin-top:8px" placeholder="Another lift" aria-label="Another lift" value="${names.includes(E.name) ? "" : esc(E.name)}">${w ? `<p class="mut small" style="margin-top:8px">Last time: ${w.kg} kg x ${w.reps}</p>` : ""}<h4>Weight in kg</h4><div class="step"><button data-kg="-2.5" aria-label="2.5 kg less">−</button><input class="in c" id="lkg" inputmode="decimal" aria-label="Weight in kg" style="text-align:center;font-weight:800;font-size:34px" value="${E.kg}"><button data-kg="2.5" aria-label="2.5 kg more">+</button></div><h4>Reps</h4><div class="step"><button data-reps="-1" aria-label="One rep less">−</button><input class="in c" id="lreps" inputmode="numeric" aria-label="Reps" style="text-align:center;font-weight:800;font-size:34px" value="${E.reps}"><button data-reps="1" aria-label="One rep more">+</button></div>${dates(E.date)}<button class="btn go big" data-savelift>Save lift</button><button class="btn big thin" data-close>Close</button>`; }; E.paint(); }
+function friendSheet(id) { const f = D.friends.find((x) => x.id === id), ym = D.today.slice(0, 7); sheet(`<div style="display:flex;align-items:center;gap:12px"><div style="flex:1"><h2>${esc(f.name)}</h2><p class="mut">${f.open ? `Level ${f.level}, ${pl(f.month, "workout")} this month` : "Keeps their training private"}</p></div>${gem(f.look, 170, 'style="width:92px;height:92px"')}</div>${f.open && f.days.length ? `<h4>Trained in ${MONTH[+ym.slice(5) - 1]}</h4><p>${f.days.map((d) => +d.slice(8)).join(", ")}</p>` : ""}${f.prs.length ? `<h4>Records</h4>${f.prs.map((p) => `<div>${esc(cap(p.n))}: ${p.kg} kg x ${p.reps}</div>`).join("")}` : ""}<button class="btn big" data-delf="${id}">Remove friend</button><button class="btn big thin" data-close>Close</button>`); }
+function sure(title, text, yes, act, bad) { const e = sheet(`<h2>${esc(title)}</h2><p class="mut">${esc(text)}</p><button class="btn big ${bad ? "bad" : "go"}" data-yes>${esc(yes)}</button><button class="btn big thin" data-close>Cancel</button>`); e.querySelector("[data-yes]").onclick = (x) => { x.stopPropagation(); close(); act(); }; }
+
+// ----- draw and taps -----
+const ICON = { today: '<path d="M12 3l8 9-8 9-8-9z"/><path d="M9 12l2.500 2.500L15.500 10"/>', crystal: '<path d="M7 4h10l4 6-9 11L3 10z"/><path d="M3 10h18M9 10l3 11 3-11-3-6z"/>', progress: '<path d="M4 6h16v14H4zM4 10.500h16M8.500 3v4M15.500 3v4"/>', shop: '<path d="M4 8h16l-1.200 12H5.200zM8.500 8V6.500a3.500 3.500 0 017 0V8"/>', me: '<circle cx="12" cy="8" r="4"/><path d="M4.500 20.500c.7-4.300 3.600-6.500 7.500-6.500s6.800 2.200 7.500 6.500"/>' };
+let last = "";
+function draw(keep) {
+  const y = scrollY, f = document.activeElement && document.activeElement.id;
+  document.documentElement.style.setProperty("--hue", HUE[D.look.col]);
+  $("#app").innerHTML = ({ today, crystal, progress, shop, me })[tab]() + `<nav class="tabs"><div>${[["today", "Today"], ["crystal", "Crystal"], ["progress", "Progress"], ["shop", "Shop"], ["me", "Me"]].map(([k, t]) => `<button class="${tab === k ? "on" : ""}" data-t="${k}" ${tab === k ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24">${ICON[k]}</svg>${t}</button>`).join("")}</div></nav>`;
+  scrollTo(0, keep || last === tab ? y : 0); last = tab; if (f && $("#" + f)) $("#" + f).focus({ preventScroll: true });
+  tick(); bb(); setTimeout(work, 24);
+}
+function tick() { const c = $("#clock"); if (!c || !start) return; const s = Math.max(0, Math.floor((Date.now() - start) / 1000)), n = +c.dataset.n, v = n ? Math.max(0, n - s) : s; c.textContent = `${Math.floor(v / 60)}:${String(v % 60).padStart(2, "0")}`; }
+setInterval(tick, 500);
+function back() { if ($(".shade")) return close(); if (TRY) { TRY = null; return draw(true); } tab = "today"; draw(); }
+const val = (q) => ($(q) ? $(q).value.trim().replace(",", ".") : "");
+
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.id === "ask" || t.id === "code") drafts[t.id] = t.value;
+  if (!E) return;
+  if (t.id === "place") { E.place = t.value; $$("[data-place].on").forEach((x) => x.classList.remove("on")); }
+  if (t.id === "mins") E.minutes = t.value.replace(/\D/g, "");
+  if (t.id === "km") E.km = t.value; if (t.id === "rmin") E.min = t.value;
+  if (t.id === "lname") { E.name = t.value; $$("[data-ln].on").forEach((x) => x.classList.remove("on")); }
+  if (t.id === "lkg") E.kg = t.value; if (t.id === "lreps") E.reps = t.value;
+});
+document.addEventListener("click", async (e) => {
+  if (e.target.classList.contains("shade")) return close();
+  const b = e.target.closest("button"); if (!b || b.disabled || busy || !D) return; const d = b.dataset;
+  if ("close" in d) return close();
+  if (d.a) { const act = JSON.parse(d.a); if ($(".shade")) close(); $$(".toast").forEach((x) => x.remove()); if (act.a === "ch-start") start = 0; const r = await call(act); if (!r) return; if (act.a === "ch-start") C = null; if (r.fast !== undefined) return fast(r.fast); if ((act.a === "wear" || act.a === "buy") && !r.error) { TRY = null; draw(true); } return; }
+  if (d.t) { close(); TRY = null; PTS = { ...D.pts }; tab = d.t; return draw(); }
+  if (d.day) return daySheet(d.day);
+  if ("run" in d) return runSheet();
+  if ("lift" in d) return liftSheet();
+  if (E && d.mu) { E.muscles = E.muscles.includes(d.mu) ? E.muscles.filter((x) => x !== d.mu) : [...E.muscles, d.mu]; return E.paint(); }
+  if (E && d.place) { E.place = E.place === d.place ? "" : d.place; return E.paint(); }
+  if (E && d.date) { E.date = d.date; return E.paint(); }
+  if (E && d.ln) { E.name = d.ln; const w = E.was(d.ln); if (w) { E.kg = w.kg; E.reps = w.reps; } return E.paint(); }
+  if (E && d.kg) { E.kg = Math.max(0, Math.round(((+String(E.kg).replace(",", ".") || 0) + +d.kg) * 100) / 100); return E.paint(); }
+  if (E && d.reps) { E.reps = Math.max(1, (+E.reps || 0) + +d.reps); return E.paint(); }
+  if ("saveday" in d) { const x = E; close(); return call({ a: "day", date: x.date, info: { type: "gym", muscles: x.muscles, place: x.place, minutes: +x.minutes || 0 } }); }
+  if (d.dayact) { const x = E.date; close(); return call({ a: "day", date: x, info: d.dayact === "rest" ? { type: "rest" } : null }); }
+  if ("saverun" in d) { const x = { a: "run", km: val("#km"), min: val("#rmin"), date: E.date }; if (!(+x.min > 0)) return toast("Write the minutes.", null, true); const r = await call(x); if (r && !r.error) $$(".shade").forEach((q) => q.remove()); return; }
+  if ("savelift" in d) { const x = { a: "lift", name: E.name, kg: val("#lkg"), reps: val("#lreps"), date: E.date }, r = await call(x); if (r && !r.error) $$(".shade").forEach((q) => q.remove()); return; }
+  if (d.ex) { C = { ex: d.ex, n: exOf(d.ex).n0 }; return draw(true); }
+  if (d.n && C) { const h = exOf(C.ex).hold; C.n = Math.min(h ? 300 : 100, Math.max(h ? 10 : 5, C.n + +d.n)); return draw(true); }
+  if (d.pt) { const [k, v] = d.pt.split(","); PTS[k] = Math.max(0, (PTS[k] || 0) + +v); return draw(true); }
+  if ("ptback" in d) { PTS = { ...D.pts }; return draw(true); }
+  if ("ptzero" in d) { PTS = {}; return draw(true); }
+  if (d.kind || d.col) { $$(".toast").forEach((x) => x.remove()); TRY = { kind: d.kind || (TRY ? TRY.kind : D.look.kind), col: d.col || (TRY ? TRY.col : D.look.col) }; const jump = tab !== "crystal"; tab = "crystal"; return draw(!jump); }
+  if ("mine" in d) { TRY = null; return draw(true); }
+  if (d.m) { month = d.m; return draw(true); }
+  if ("goal" in d) { const g = D.reward; const s = sheet(`<h2>My own reward</h2><p class="mut">Something real you'll buy for yourself. A workout is 100 coins.</p><h4>What is it?</h4><input class="in" id="rn" maxlength="40" placeholder="New lifting gloves" aria-label="Reward" value="${g ? esc(g.name) : ""}"><h4>Price in coins</h4><input class="in" id="rp" inputmode="numeric" maxlength="6" placeholder="3000" aria-label="Price in coins" value="${g ? g.price : ""}"><button class="btn go big" data-savegoal>Save</button><button class="btn big thin" data-close>Close</button>`); return s; }
+  if ("savegoal" in d) { const r = await call({ a: "goal", name: $("#rn").value, price: $("#rp").value.replace(/\D/g, "") }); if (r && !r.error) $$(".shade").forEach((q) => q.remove()); return; }
+  if ("claim" in d) return sure("Did you buy it?", `${D.reward.name} for ${num(D.reward.price)} coins. This one can't be undone.`, "Yes, I bought it", () => call({ a: "claim" }));
+  if (d.sendch) { const f = D.friends.find((x) => x.id === +d.sendch); return sure(`Challenge ${f.name}?`, `${D.price.challenge ? `${num(D.price.challenge)} coins, ${num(D.coins - D.price.challenge)} left after.` : "It's free for you."} They get it right away, so it can't be undone. They can always skip it.`, "Send challenge", () => call({ a: "sendch", id: f.id })); }
+  if (d.friend) return friendSheet(+d.friend);
+  if (d.delf) { const f = D.friends.find((x) => x.id === +d.delf); return sure(`Remove ${f.name}?`, "You both stop seeing each other's training. They don't get a message. You can add each other again with a code.", "Remove friend", () => call({ a: "delfriend", id: f.id }), true); }
+  if ("copy" in d) { try { await navigator.clipboard.writeText(D.code); toast("Code copied"); } catch { toast(`Your code is ${D.code}`); } return; }
+  if ("addf" in d) { const r = await call({ a: "addfriend", code: drafts.code }); if (r && !r.error) { drafts.code = ""; draw(true); } return; }
+  if (d.goalstep) { D.set.goal = D.goal = Math.min(31, Math.max(1, D.set.goal + +d.goalstep)); draw(true); return soon({ a: "set", k: "goal", v: D.set.goal }); }
+  if (d.gd) { const n = +d.gd, s = D.set.gymDays; D.set.gymDays = s.includes(n) ? s.filter((x) => x !== n) : [...s, n]; draw(true); return soon({ a: "set", k: "gymDays", v: D.set.gymDays }); }
+  if ("ask" in d) { if (!drafts.ask.trim()) return toast("Write something first.", null, true); const r = await call({ a: "ask", text: drafts.ask }); if (r && !r.error) { drafts.ask = ""; draw(true); } return; }
+  if ("admin" in d) { location.href = "app" + location.hash; return; }
+  if ("erase" in d) { sheet(`<h2>Delete my account</h2><p class="mut">This removes your workouts, records, runs, photos list, friends, level and coins. It can't be undone.</p><p style="margin-top:10px">Only tired of messages? <b>Take a break</b> keeps everything.</p><button class="btn big" ${A({ a: "export" })}>First send me my data</button><h4>Type DELETE to confirm</h4><input class="in" id="word" autocomplete="off" autocapitalize="characters" aria-label="Type DELETE"><button class="btn bad big" data-reallyerase>Delete everything</button><button class="btn big thin" data-close>Keep my account</button>`); return; }
+  if ("reallyerase" in d) { const w = $("#word").value.trim(); if (w !== "DELETE") return toast("Type DELETE to confirm.", null, true); return call({ a: "erase", word: w }); }
+});
+function fast(sec) { const n = D.ch.now; sheet(`<h2>${n.n} ${exName(n.ex)} in ${pl(sec, "second")}?</h2><p class="mut">That's very fast. What happened?</p><button class="btn go big" ${A({ a: "ch-start", ex: n.ex, n: n.n, count: true })}>Not yet, let me do them now</button><button class="btn big" ${A({ a: "ch-first" })}>I did them before I tapped</button><button class="btn big thin" ${A({ a: "ch-skip" })}>Stop</button>`); }
+if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#071311"); tg.setBackgroundColor("#071311"); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {} tg.BackButton && tg.BackButton.onClick(back); }
+call({ a: "home" });
+</script></body></html>

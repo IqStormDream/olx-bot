@@ -81,7 +81,7 @@ function work() {
 }
 
 // ----- screens -----
-const sub = (p) => (p.paused ? "Paused" : p.isNew ? "Hasn't seen the new version" : `Level ${p.level}, ${p.active ? `${pl(p.n7, "day")} in the last 7` : p.last ? `last trained ${ago(p.last)}` : "no training yet"}`);
+const sub = (p) => (p.paused ? "Paused" : p.rest ? "On a break, streak is safe" : p.isNew ? "Hasn't seen the new version" : `Level ${p.level}, ${p.active ? `${pl(p.n7, "day")} in the last 7` : p.last ? `last trained ${ago(p.last)}` : "no training yet"}`);
 const line = (p) => `<button class="row" data-p="${p.id}">${gem(p)}<div><b>${esc(p.name)}${p.me ? " (you)" : ""}</b><span>${esc(sub(p))}</span></div>${p.fast.length ? `<span style="color:var(--red);font-weight:600">${p.fast.length} too fast</span>` : ""}</button>`;
 
 function today() {
@@ -163,7 +163,7 @@ function sendTab() {
 function shop() {
   const f = (k, n, now, s) => `<label class="row"><div><b>${n}</b><span>${s || `Normal price ${num(D.first[k])}`}</span></div><input class="in price" inputmode="numeric" data-price="${k}" value="${k in prices ? esc(prices[k]) : now}"></label>`;
   return `<div class="hero"><div class="wrap"><h1>Shop prices</h1><div class="mut" style="margin-top:6px">In coins. A workout pays 100, a challenge pays 50</div></div></div><div class="wrap">
-<h2>Help and friends</h2>${f("shield", "Streak shield", D.price.shield)}${f("swap", "Another quest", D.price.swap)}${f("challenge", "Send a challenge", D.price.challenge)}
+<h2>Help and friends</h2>${f("shield", "Streak shield", D.price.shield)}${f("challenge", "Send a challenge", D.price.challenge)}
 <h2>Crystal colours</h2>${D.colours.slice(1).map((c) => f(c.k, c.n, c.p, c.lv ? `Needs level ${c.lv}` : "")).join("")}
 <p class="mut small" style="margin-top:12px">People keep what they already bought. New prices work for everyone within a minute.</p><div class="save"><button class="btn big" data-save>Save prices</button></div></div>`;
 }

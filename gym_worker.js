@@ -85,18 +85,23 @@ export default {
     if (url.pathname === "/checkin") {
       const chatId = parseInt((await env.GYM.get(`ckey:${url.searchParams.get("k") || ""}`)) || "0", 10);
       if (!chatId) return new Response("unknown key", { status: 403 });
-      ctx.waitUntil(checkin(env, chatId, url.searchParams.get("e"), (url.searchParams.get("p") || "Gym").slice(0, 30)).catch((e) => console.log("checkin error", e && e.stack)));
+      ctx.waitUntil(checkin(shared(env, "c", ctx), chatId, url.searchParams.get("e"), (url.searchParams.get("p") || "Gym").slice(0, 30)).catch((e) => console.log("checkin error", e && e.stack)));
       return new Response("ok");
     }
 
-    if (url.pathname === "/app" || url.pathname === "/app/api") return appRequest(request, env, ctx, url);
+    if (url.pathname === "/app" || url.pathname === "/app/api") return appRequest(request, shared(env, "a", ctx), ctx, url);
+    if (url.pathname === "/me" || url.pathname === "/me/api") return memberRequest(request, shared(env, "m", ctx), ctx, url);
 
     if (url.pathname === "/hook" && request.method === "POST") {
       if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== secret) {
         return new Response("forbidden", { status: 403 });
       }
       const update = await request.json();
-      ctx.waitUntil(handle(update, env).catch((e) => console.log("error", e && e.stack)));
+      env = shared(env, "b", ctx);
+      ctx.waitUntil(handle(update, env).then(() => saved(env)).catch(async (e) => {
+        const from = update.message?.chat.id || update.callback_query?.message?.chat.id;
+        if (!(await notSaved(env, from, e))) console.log("error", e && e.stack);
+      }));
       return new Response("ok");
     }
 
@@ -106,9 +111,13 @@ export default {
   // Evening check at 21:00 Tashkent: ask if today isn't logged yet.
   async scheduled(event, env, ctx) {
     if (!env.GYM) return;
+    env = shared(env, "c", ctx);
+    await loadPrices(env);
+    await loadBase(env);
     const everyone = JSON.parse((await env.GYM.get("chats")) || "[]");
+    for (const id of everyone) await env.GYM.fold(id).catch((e) => console.log("fold", e && e.stack));
     const chats = []; // paused people get no messages
-    for (const id of everyone) if (!isPausedPlayer({ game: await getJSON(env, `${id}:game`, {}), adm: await getJSON(env, `${id}:adm`, {}) })) chats.push(id);
+    for (const id of everyone) if (!isPausedPlayer({ game: await getJSON(env, `${id}:game`, {}), adm: await getJSON(env, `${id}:adm`, {}) }) && !onBreak(await getJSON(env, `${id}:game`, {}))) chats.push(id);
     if (event.cron === "*/30 * * * *") {
       // One cron for everything: missed exits every 30 min, morning at 08:00, evening at 21:00.
       for (const chatId of chats) await watchSession(env, chatId).catch((e) => console.log("watch", e && e.stack));
@@ -145,6 +154,7 @@ export default {
 
 async function handle(update, env) {
   await loadPrices(env);
+  await loadBase(env);
   if (!env.GYM) {
     const chatId = update.message?.chat.id || update.callback_query?.message.chat.id;
     if (chatId) await tg(env, "sendMessage", { chat_id: chatId, text: "Storage isn't set up yet: add the GYM KV binding in Cloudflare." });
@@ -257,7 +267,9 @@ async function isPaused(env, chatId) {
 }
 
 function keyboard(rows) {
-  return { inline_keyboard: rows.map((row) => row.map(([text, data]) => ({ text, callback_data: data }))) };
+  // "app:/me" opens a page of the app instead of sending a tap to the bot.
+  const btn = ([text, data]) => (data.startsWith("app:") ? { text, web_app: { url: BASE + data.slice(4) } } : { text, callback_data: data });
+  return { inline_keyboard: rows.map((row) => row.filter(([, d]) => BASE || !d.startsWith("app:")).map(btn)).filter((row) => row.length) };
 }
 
 // ---------- data ----------
@@ -981,6 +993,7 @@ async function sendCalendar(env, ownerId, ym, toChat = ownerId, story = false, c
   form.append("parse_mode", "HTML");
   form.append("reply_markup", JSON.stringify(keyboard(nav)));
   form.append("photo", new Blob([png], { type: "image/png" }), "calendar.png");
+  await saved(env);
   const json = await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form })).json();
   if (!json.ok) await send(env, chatId, caption, { reply_markup: keyboard(nav) });
 }
@@ -1078,6 +1091,8 @@ async function friendsAction(env, chatId, data) {
     }
     return send(env, chatId, "Removed.", { reply_markup: keyboard([back]) });
   }
+  const theirs = await getSettings(env, otherId);
+  if (theirs.shareDays === false || (data.startsWith("fp_") && theirs.sharePrs === false)) return send(env, chatId, "They keep that private.", { reply_markup: keyboard([back]) });
   if (data.startsWith("fr_")) return sendCalendar(env, otherId, today().slice(0, 7), chatId);
   if (data.startsWith("fcal_")) return sendCalendar(env, otherId, parts[2], chatId);
   if (data.startsWith("fp_")) {
@@ -1406,6 +1421,7 @@ async function afterGymDay(env, chatId) {
 
   const hour = new Date(Date.now() + 5 * 3600 * 1000).getUTCHours();
   if (hour < 7 || hour >= 22) return;
+  if ((await getSettings(env, chatId)).shareDays === false) return; // they keep their training private
   const myName = (await env.GYM.get(`${chatId}:name`)) || "Your friend";
   for (const f of await getJSON(env, `${chatId}:friends`, [])) {
     const fs = await getSettings(env, f);
@@ -1485,6 +1501,7 @@ async function weeklyReport(env, chatId) {
   if (friends.length) {
     const board = [];
     for (const id of [chatId, ...friends]) {
+      if (id !== chatId && (await getSettings(env, id)).shareDays === false) continue;
       const d = await getJSON(env, `${id}:days`, {});
       board.push({ id, name: id === chatId ? "You" : (await env.GYM.get(`${id}:name`)) || "Friend", n: Object.keys(d).filter((x) => x >= from && dayInfo(d[x]).type === "gym").length });
     }
@@ -1501,6 +1518,7 @@ async function monthBoard(env, chatId, ym) {
   const ids = [chatId, ...(await getJSON(env, `${chatId}:friends`, []))];
   const board = [];
   for (const id of ids) {
+    if (id !== chatId && (await getSettings(env, id)).shareDays === false) continue; // they keep it private
     const d = await getJSON(env, `${id}:days`, {});
     const list = Object.keys(d).filter((x) => x.startsWith(ym) && dayInfo(d[x]).type === "gym");
     board.push({
@@ -1627,6 +1645,7 @@ async function sendPicture(env, chatId, html, w, h, caption, kb) {
   form.append("parse_mode", "HTML");
   if (kb) form.append("reply_markup", JSON.stringify(kb));
   form.append("photo", new Blob([png], { type: "image/png" }), "picture.png");
+  await saved(env);
   const json = await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form })).json();
   return json.ok;
 }
@@ -1857,6 +1876,7 @@ function chunk(type, data) {
 // ---------- helpers ----------
 
 async function tg(env, method, body) {
+  await saved(env);
   const res = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -1877,6 +1897,195 @@ async function webhookSecret(token) {
 
 function esc(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+// ---------- safe storage for the bot and the app together ----------
+//
+// Cloudflare's KV can show an old copy for up to a minute in another location. The bot, the timer,
+// the member app and the admin app can run in different places, so a plain "read, change, write"
+// could wipe what the person just did somewhere else.
+// So every change goes to a short diary (<id>:j:<side>). Only one side writes each diary.
+// Every read puts the diaries on top of the main copy, so no change gets lost.
+// The main keys keep their old format. They get the change on the next read after two minutes,
+// at the latest with the timer half an hour later.
+//
+// Cloudflare allows one save a second for each record, and 1,000 saves a day on the free plan.
+// So everything one tap changes is collected and saved once, before any answer goes out.
+
+const SYNCED = { days: "map", settings: "map", game: "map", prs: "map", lifts: "list", runs: "list", chlog: "list", friends: "set", chnow: "one" };
+const SIDES = ["b", "c", "m", "a"]; // bot, timer, member app, admin app
+const DIARY_KEEP = 14 * 86400000, DIARY_FRESH = 120000;
+const LAST_DIARY = new Map(); // what this machine saved last, for taps that arrive at the same moment
+const pauseMs = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const itemKey = (x) => (x && typeof x === "object" && x.u ? x.u : JSON.stringify(x));
+
+function applyDiary(kind, base, patches) {
+  if (kind === "one") { for (const p of patches) base = p.d ? null : p.v; return base; }
+  if (kind === "map") {
+    const o = { ...(base || {}) };
+    for (const p of patches) if (p.d) delete o[p.i]; else o[p.i] = p.v;
+    return o;
+  }
+  let l = [...(base || [])];
+  for (const p of patches) {
+    const at = l.findIndex((x) => itemKey(x) === p.i);
+    if (p.d) { for (let n = l.filter((x) => itemKey(x) === p.i).length; n > (p.c || 0); n--) l.splice(l.findIndex((x) => itemKey(x) === p.i), 1); }
+    else if (at < 0) l.push(p.v);
+    else if (kind === "list") l[at] = p.v;
+  }
+  return l;
+}
+
+function diffDiary(kind, prev, next) {
+  if (kind === "one") return JSON.stringify(prev) === JSON.stringify(next) ? [] : next === null ? [{ d: 1 }] : [{ v: next }];
+  const out = [];
+  if (kind === "map") {
+    prev = prev || {};
+    for (const k of Object.keys(next)) if (JSON.stringify(prev[k]) !== JSON.stringify(next[k])) out.push({ i: k, v: next[k] });
+    for (const k of Object.keys(prev)) if (!(k in next)) out.push({ i: k, d: 1 });
+    return out;
+  }
+  const count = (l) => { const m = new Map(); for (const x of l) m.set(itemKey(x), (m.get(itemKey(x)) || 0) + 1); return m; };
+  const was = count(prev || []), old = new Map((prev || []).map((x) => [itemKey(x), JSON.stringify(x)]));
+  const left = new Map(was);
+  next.forEach((x) => {
+    const k = itemKey(x);
+    if (left.get(k) > 0) { left.set(k, left.get(k) - 1); if (old.get(k) !== JSON.stringify(x)) out.push({ i: k, v: x }); return; }
+    if (kind === "list" && !x.u) x.u = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    out.push({ i: itemKey(x), v: x });
+  });
+  for (const [k, n] of left) if (n > 0) out.push({ i: k, d: 1, c: was.get(k) - n });
+  return out;
+}
+
+// Two copies of the same diary become one. Of several changes to the same thing only the newest stays.
+function joinDiary(a, b, now) {
+  const seen = new Set(), out = [];
+  for (const p of [...a, ...b].sort((x, y) => x.t - y.t)) {
+    const key = JSON.stringify(p);
+    if (p.t <= now - DIARY_KEEP || seen.has(key)) continue;
+    seen.add(key); out.push(p);
+  }
+  const newest = new Map();
+  for (const p of out) if (p.c === undefined || !p.c) newest.set(`${p.k}|${p.i}`, p);
+  // Old list items have no id of their own ("leave 1 of 2 copies"), so those all stay.
+  return out.filter((p) => p.c || newest.get(`${p.k}|${p.i}`) === p || (SYNCED[p.k] === "list" && !(p.v && p.v.u)));
+}
+
+function shared(env, side, ctx) {
+  const kv = env.GYM;
+  if (!kv || kv.isShared) return env;
+  const base = new Map(), diaries = new Map(), dirty = new Map();
+  let timer = null, saving = Promise.resolve();
+  const part = (key) => { const m = /^(\d+):([a-z]+)$/.exec(key); return m && SYNCED[m[2]] ? { id: m[1], k: m[2], kind: SYNCED[m[2]] } : null; };
+  const diary = (id) => {
+    if (!diaries.has(id)) diaries.set(id, Promise.all(SIDES.map((s) => kv.get(`${id}:j:${s}`))).then((l) => {
+      const o = {};
+      SIDES.forEach((s, i) => { o[s] = l[i] ? JSON.parse(l[i]) : []; });
+      const near = LAST_DIARY.get(`${id}:j:${side}`);
+      if (near) o[side] = joinDiary(o[side], near, Date.now());
+      return o;
+    }));
+    return diaries.get(id);
+  };
+  const all = (d, k) => SIDES.flatMap((s) => d[s]).filter((p) => p.k === k && p.t > Date.now() - DIARY_KEEP).sort((a, b) => a.t - b.t);
+  // Cloudflare says no when a record was saved less than a second ago. Wait and try again.
+  const save = async (key, value, opt) => {
+    for (let n = 0; ; n++) {
+      try { return await (opt ? kv.put(key, value, opt) : kv.put(key, value)); }
+      catch (e) { if (n >= 3) { const x = new Error(`not saved: ${key.replace(/\d+/, "N")} ${e && e.message}`); x.notSaved = true; throw x; } await pauseMs(1100 + n * 700); }
+    }
+  };
+  const read = async (key, q) => {
+    const d = await diary(q.id);
+    if (!base.has(key)) base.set(key, kv.get(key));
+    const raw = await base.get(key), list = all(d, q.k);
+    const main = raw === null || raw === undefined ? null : JSON.parse(raw);
+    if (!list.length) return main;
+    // Bring the main copy up to date with changes that are older than two minutes.
+    const old = applyDiary(q.kind, main, list.filter((p) => p.t < Date.now() - DIARY_FRESH));
+    if (JSON.stringify(old) !== JSON.stringify(main)) {
+      base.set(key, Promise.resolve(old === null ? null : JSON.stringify(old)));
+      try { if (old === null) await kv.delete(key); else await kv.put(key, JSON.stringify(old)); } catch { /* the next read does it */ }
+    }
+    return applyDiary(q.kind, main, list);
+  };
+  const flush = () => (saving = saving.catch(() => {}).then(async () => {
+    const ids = [...dirty.entries()]; dirty.clear();
+    let bad = null;
+    for (const [id, mine] of ids) {
+      const key = `${id}:j:${side}`;
+      try {
+        const now = await kv.get(key), near = LAST_DIARY.get(key) || [];
+        const list = joinDiary([...(now ? JSON.parse(now) : []), ...near], mine, Date.now());
+        LAST_DIARY.delete(key); LAST_DIARY.set(key, list);
+        if (LAST_DIARY.size > 300) LAST_DIARY.delete(LAST_DIARY.keys().next().value);
+        await save(key, JSON.stringify(list));
+      } catch (e) {
+        // It was not saved, so nobody may see it as saved.
+        const no = new Set(mine.map((p) => JSON.stringify(p)));
+        if (LAST_DIARY.has(key)) LAST_DIARY.set(key, LAST_DIARY.get(key).filter((p) => !no.has(JSON.stringify(p))));
+        diaries.delete(id); for (const k of [...base.keys()]) if (k.startsWith(`${id}:`)) base.delete(k);
+        bad = e;
+      }
+    }
+    if (bad) throw bad;
+  }));
+  const write = async (key, q, next) => {
+    const prev = await read(key, q), d = await diary(q.id);
+    const patches = diffDiary(q.kind, prev, next);
+    if (!patches.length) return;
+    const t = Math.max(Date.now(), Math.max(0, ...all(d, q.k).map((p) => p.t)) + 1);
+    const mine = patches.map((p) => ({ t, k: q.k, ...p }));
+    d[side] = [...d[side], ...mine];
+    dirty.set(q.id, [...(dirty.get(q.id) || []), ...mine]);
+    // Saved before the answer goes out. This is the safety net for work that sends no answer.
+    if (ctx && !timer) { timer = pauseMs(400).then(() => { timer = null; return flush(); }).catch((e) => console.log("save", e && e.message)); ctx.waitUntil(timer); }
+  };
+  return {
+    ...env,
+    GYM: {
+      isShared: true, raw: kv, flush,
+      async get(key, type) {
+        const q = type ? null : part(key);
+        if (!q) return type ? kv.get(key, type) : kv.get(key);
+        const v = await read(key, q);
+        return v === null ? null : JSON.stringify(v);
+      },
+      async put(key, value, opt) {
+        const q = part(key);
+        return q ? write(key, q, JSON.parse(value)) : save(key, value, opt);
+      },
+      async delete(key) {
+        const q = part(key);
+        return q && q.kind === "one" ? write(key, q, null) : kv.delete(key);
+      },
+      // The timer calls this for everyone, so the main copies are never more than half an hour behind.
+      async fold(id) {
+        const d = await diary(String(id)), now = Date.now();
+        const keys = new Set(SIDES.flatMap((s) => d[s]).filter((p) => p.t < now - DIARY_FRESH && p.t > now - 65 * 60000).map((p) => p.k));
+        for (const k of keys) await read(`${id}:${k}`, part(`${id}:${k}`));
+      },
+      forget(id) {
+        dirty.delete(String(id)); diaries.delete(String(id));
+        for (const s of SIDES) LAST_DIARY.delete(`${id}:j:${s}`);
+        for (const k of [...base.keys()]) if (k.startsWith(`${id}:`)) base.delete(k);
+      },
+    },
+  };
+}
+
+// Before anything is sent: first save. Nobody should read "saved" when it isn't.
+const saved = async (env) => { if (env.GYM && env.GYM.flush) await env.GYM.flush(); };
+let toldOwner = "";
+async function notSaved(env, id, e) {
+  if (!e || !e.notSaved) return false;
+  console.log("not saved", e.message);
+  const tell = (chat_id, text) => tg(env, "sendMessage", { chat_id, text }).catch(() => {});
+  if (id) await tell(id, "I couldn't save that just now. Please send it again in a few minutes.");
+  const day = today(), boss = await ownerId(env).catch(() => 0);
+  if (boss && toldOwner !== day) { toldOwner = day; await tell(boss, "Some saves were refused by Cloudflare. If this keeps happening, the free plan's 1,000 saves a day are used up. It starts again at 05:00."); }
+  return true;
 }
 
 // =====================================================================
@@ -1903,7 +2112,7 @@ const REWARDS = [
   [75, "Double XP", "Pick one day each month when training counts twice."],
   [100, "Challenger", "You can send your friends sudden challenges for free."],
 ];
-const PRICE = { shield: 400, swap: 100, challenge: 150 };
+const PRICE = { shield: 400, challenge: 150 };
 const EXERCISES = {
   push: { n: "push-ups", tiers: [5, 10, 20, 30], sec: 0.5 },
   squat: { n: "squats", tiers: [10, 20, 30, 40], sec: 0.5 },
@@ -1924,6 +2133,7 @@ const STAT_OF = {
 };
 
 const MAIN_MENU = [
+  [["📱 Open my gym", "app:/me"]],
   [["⚔️ Start today's quest", "z_quest"]],
   [["💎 My status", "z_status"], ["🏃 Log a run", "z_run"]],
   [["🏋️ Log a lift", "g_lift"], ["📅 This month", "g_month"]],
@@ -1965,6 +2175,7 @@ async function loadPlayer(env, id, over = {}) {
 // person does in the bot at the same moment can overwrite a gift.
 const boosted = (p, d) => (p.adm.boosts || []).some((b) => d >= b.from && d <= b.to)
   || (p.game.boosts || []).some((b) => d >= b.from && d <= b.to && !(p.adm.cut && d >= p.adm.cut && b.to > b.from));
+const onBreak = (game) => (game?.breaks || []).some((b) => b.from <= today() && b.to >= today());
 const flagOf = (p, key) => p.adm.flags?.[key] || (p.adm.reset ? undefined : p.game.flags?.[key]);
 const isPausedPlayer = (p) => ("paused" in p.adm ? p.adm.paused : !!p.game.paused);
 const isCounted = (p) => ("countMode" in p.adm ? p.adm.countMode : !!p.game.countMode);
@@ -2036,7 +2247,7 @@ function calc(p, upto = "9999") {
   return {
     xp, total, level, stats, gym, runs, active, weeks,
     into: total - levelStart(level), need: 150 * level, left: levelStart(level + 1) - total,
-    coins: Math.max(0, 100 * active.length + 50 * done.length + (p.game.giftCoins || 0) + (p.adm.coins || 0) - (p.game.spent || 0)),
+    coins: Math.max(0, 100 * active.length + 50 * done.length + (p.game.giftCoins || 0) + (p.adm.coins || 0) - (p.game.spent || 0) - (p.game.buys || []).reduce((n, b) => n + b.n, 0)),
     points: Math.max(0, 3 * (level - 1) - spentPts),
   };
 }
@@ -2064,6 +2275,7 @@ function weekStreak(p, c) {
   if (!c.weeks[w]) w = addDays(w, -7); // this week isn't over yet
   for (let i = 0; i < 260; i++, w = addDays(w, -7)) {
     if (c.weeks[w]) n++;
+    else if ((p.game.breaks || []).some((b) => b.from <= addDays(w, 6) && b.to >= w)) continue;
     else if (left > 0 && Object.keys(c.weeks).some((x) => x < w)) left--;
     else break;
   }
@@ -2080,6 +2292,8 @@ function questFor(p) {
   return { muscles: [top, partner].filter(Boolean).map((x) => x.m) };
 }
 
+// Every purchase is kept, so it can be undone for a day.
+function addBuy(p, what, n) { p.game.buys = [...(p.game.buys || []), { id: Math.random().toString(36).slice(2, 9), what, n, t: Date.now() }].slice(-300); }
 async function saveGame(env, id, game) { await env.GYM.put(`${id}:game`, JSON.stringify(game)); }
 
 // First time a person is seen by the new version: back up their data, then open their game record.
@@ -2118,10 +2332,12 @@ function welcomeText(p, c) {
 }
 
 // Call after anything that can give XP. Announces new levels and Discipline rewards once.
-async function afterXP(env, id, over = {}) {
+// With quiet = true nothing is sent. The app shows the news itself.
+async function afterXP(env, id, over = {}, quiet = false) {
+  const news = [];
   const p = await loadPlayer(env, id, over);
   const c = calc(p);
-  if (p.isNew) return { p, c };
+  if (p.isNew) return { p, c, news };
   const disc = REWARDS.filter((r) => c.stats.Discipline >= r[0]).length;
   const from = p.game.lastLevel || c.level, had = p.game.lastDisc || 0;
   if (c.level > from || disc > had) {
@@ -2129,6 +2345,12 @@ async function afterXP(env, id, over = {}) {
     p.game.lastDisc = Math.max(had, disc);
     await saveGame(env, id, p.game);
   }
+  if (c.level > from) {
+    const opened = Object.keys(TYPES).filter((t) => TYPES[t].lv > from && TYPES[t].lv <= c.level);
+    news.push({ k: "level", from, to: c.level, opened: opened.map((t) => TYPES[t].n) });
+  }
+  if (disc > had) news.push({ k: "reward", name: REWARDS[disc - 1][1], text: REWARDS[disc - 1][2] });
+  if (quiet) return { p, c, news };
   if (c.level > from) {
     const opened = Object.keys(TYPES).filter((t) => TYPES[t].lv > from && TYPES[t].lv <= c.level);
     const text = `<b>Level ${c.level}!</b>\nYou have ${plural(c.points, "point")} to spend.` + (opened.length ? `\n<b>${opened.map((t) => TYPES[t].n).join(" and ")}</b> crystal is open.` : "");
@@ -2140,7 +2362,7 @@ async function afterXP(env, id, over = {}) {
     const r = REWARDS[disc - 1];
     await sendCard(env, id, rewardCard(p, c, r), 1230, `<b>${r[1]}</b> unlocked with ${c.stats.Discipline} Discipline.\n${r[2]}`, keyboard([[["🏆 All rewards", "z_rew"], HOME]]));
   }
-  return { p, c };
+  return { p, c, news };
 }
 
 function gainText(b, a) {
@@ -2196,7 +2418,7 @@ async function player(env, id, msgId, data) {
     if (!q.length) return startPicker(env, id, today());
     const place = lastPlace(p);
     return send(env, id, `<b>Today's quest: ${esc(q.join(" and "))}</b>\nTrain, then tap Done.${place ? ` I'll log it at ${esc(place)}.` : ""}`, {
-      reply_markup: keyboard([[["✅ Done, log it", "z_qdone"]], [["I trained something else", "g_today"]], [[`🔄 Another quest (${PRICE.swap} coins)`, "z_qswap"], ["🏃 I ran instead", "z_run"]], [HOME]]),
+      reply_markup: keyboard([[["✅ Done, log it", "z_qdone"]], [["I trained something else", "g_today"]], [["🔄 Another quest", "z_qswap"], ["🏃 I ran instead", "z_run"]], [HOME]]),
     });
   }
   if (a === "qdone") {
@@ -2205,8 +2427,6 @@ async function player(env, id, msgId, data) {
     return finishDay(env, id, { date: today(), muscles: questFor(p).muscles }, lastPlace(p));
   }
   if (a === "qswap") {
-    if (c.coins < PRICE.swap) return send(env, id, `You need ${PRICE.swap} coins for another quest. A workout pays 100.`, { reply_markup: back("⚔️ Quest", "z_quest") });
-    p.game.spent = (p.game.spent || 0) + PRICE.swap;
     p.game.swap = { date: today(), n: (p.game.swap?.date === today() ? p.game.swap.n : 0) + 1 };
     await saveGame(env, id, p.game);
     return player(env, id, msgId, "z_quest");
@@ -2321,14 +2541,14 @@ async function shop(env, id, msgId, a, p, c) {
   const [cmd, x, y] = a.split("_");
   const back = keyboard([[["🛒 Shop", "z_shop"], HOME]]);
   const edit = (text, kb) => tg(env, "editMessageText", { chat_id: id, message_id: msgId, text, parse_mode: "HTML", reply_markup: kb });
-  const spend = async (n) => { p.game.spent = (p.game.spent || 0) + n; await saveGame(env, id, p.game); };
+  const spend = async (n, what) => { addBuy(p, what, n); await saveGame(env, id, p.game); };
   const poor = (n) => { const k = Math.ceil((n - c.coins) / 100); return send(env, id, `You need ${num(n - c.coins)} more coins. That's ${plural(k, "workout")}.`, { reply_markup: back }); };
   const isShop = !/^(mix|see|type|wear|col|types)$/.test(cmd);
   if (isShop && !feature(p, "shop")) return send(env, id, "The shop is closed for you right now.", { reply_markup: keyboard([[HOME]]) });
 
   if (cmd === "shop") {
     const g = p.game.reward;
-    return sendCard(env, id, shopCard(p, c), 1362, `<b>Shop</b>\nYou have <b>${num(c.coins)} coins</b>.\n\n💎 Crystal colours: from ${num(Math.min(...Object.values(COLOURS).filter((k) => k.p).map((k) => k.p)))}\n🛡️ Streak shield: ${PRICE.shield}. Covers one empty week, one a month\n🔄 Another quest: ${PRICE.swap}\n⚡ Send a friend a challenge: ${hasMaker(p, c) ? "free for you" : PRICE.challenge}\n🎯 ${g ? `${esc(g.name)}: ${num(Math.min(c.coins, g.price))} of ${num(g.price)}` : "My own reward: you choose what it is"}\n\nA workout or run pays 100, a challenge pays 50. XP and levels are never for sale.`, keyboard([[["💎 Colours", "z_cols"], ["✨ Mix a look", "z_mix"]], [["🛡️ Streak shield", "z_shield"], ["⚡ Send a challenge", "z_send"]], [["🎯 My own reward", "z_goal"]], [HOME]]));
+    return sendCard(env, id, shopCard(p, c), 1240, `<b>Shop</b>\nYou have <b>${num(c.coins)} coins</b>.\n\n💎 Crystal colours: from ${num(Math.min(...Object.values(COLOURS).filter((k) => k.p).map((k) => k.p)))}\n🛡️ Streak shield: ${PRICE.shield}. Covers one empty week, one a month\n⚡ Send a friend a challenge: ${hasMaker(p, c) ? "free for you" : PRICE.challenge}\n🎯 ${g ? `${esc(g.name)}: ${num(Math.min(c.coins, g.price))} of ${num(g.price)}` : "My own reward: you choose what it is"}\n\nA workout or run pays 100, a challenge pays 50. XP and levels are never for sale.`, keyboard([[["💎 Colours", "z_cols"], ["✨ Mix a look", "z_mix"]], [["🛡️ Streak shield", "z_shield"], ["⚡ Send a challenge", "z_send"]], [["🎯 My own reward", "z_goal"]], [HOME]]));
   }
 
   if (cmd === "cols") {
@@ -2378,7 +2598,7 @@ async function shop(env, id, msgId, a, p, c) {
     p.game.colours = [...(p.game.colours || []), y];
     p.game.colour = y;
     if (TYPES[x] && typeOpen(p, c, x)) p.game.type = x;
-    await spend(COLOURS[y].p);
+    await spend(COLOURS[y].p, `col:${y}`);
     return send(env, id, `<b>${COLOURS[y].n} is yours</b>, and you're wearing it.\n${num(c.coins - COLOURS[y].p)} coins left.`, { reply_markup: keyboard([[["💎 My status", "z_status"], HOME]]) });
   }
   if (cmd === "wear" || cmd === "type") {
@@ -2401,7 +2621,7 @@ async function shop(env, id, msgId, a, p, c) {
     if (c.coins < PRICE.shield) return poor(PRICE.shield);
     p.game.shieldBought = month;
     p.game.shields = (p.game.shields || 0) + 1;
-    await spend(PRICE.shield);
+    await spend(PRICE.shield, "shield");
     return send(env, id, `Shield bought. You have ${plural(shields(p, c), "shield")} now.`, { reply_markup: back });
   }
 
@@ -2422,7 +2642,7 @@ async function shop(env, id, msgId, a, p, c) {
     if (!g || c.coins < g.price) return send(env, id, "Not enough coins yet.", { reply_markup: back });
     p.game.rewardsDone = [...(p.game.rewardsDone || []), { ...g, date: today() }];
     delete p.game.reward;
-    await spend(g.price);
+    await spend(g.price, "reward");
     return send(env, id, `<b>${esc(g.name)}</b>. You earned it, every coin of it. Enjoy!`, { reply_markup: keyboard([[["🎯 Choose the next one", "z_gset"], HOME]]) });
   }
 
@@ -2444,7 +2664,7 @@ async function shop(env, id, msgId, a, p, c) {
     const busy = await getJSON(env, `${f}:chnow`, null);
     if (!chalOn(o) || isPausedPlayer(o)) return send(env, id, `${esc(o.name)} doesn't get sudden challenges. You keep your coins.`, { reply_markup: back });
     if ((busy && busy.date === today()) || o.chlog.filter((q) => q.date === today()).length > 1) return send(env, id, `${esc(o.name)} already has a challenge today. You keep your coins.`, { reply_markup: back });
-    if (cost) await spend(cost);
+    if (cost) await spend(cost, "challenge");
     await sendChallenge(env, o, calc(o), { from: p.name });
     return send(env, id, `Sent to ${esc(o.name)}.`, { reply_markup: back });
   }
@@ -2456,7 +2676,7 @@ async function shop(env, id, msgId, a, p, c) {
 const exerciseOf = (date) => Object.keys(EXERCISES)[hash("ex" + date) % 5];
 const tierOf = (level) => (level < 3 ? 0 : level < 8 ? 1 : level < 15 ? 2 : 3);
 // Same half hour for everyone, 5 days of 7. null = no challenge that day.
-const slotOf = (date) => (hash("day" + date) % 7 < 5 ? 20 + (hash("slot" + date) % 21) : null);
+const slotOf = (date, from = 10, to = 20) => (hash("day" + date) % 7 < 5 ? from * 2 + (hash("slot" + date) % Math.max(1, (to - from) * 2 + 1)) : null);
 // Faster than this can't be real. "limit" is the admin's number of seconds (10 to start with).
 const minSeconds = (ex, n, limit) => (EXERCISES[ex].hold ? n - 2 : Math.max(limit, Math.round(n * EXERCISES[ex].sec * (limit / 10))));
 const exText = (x) => `${x.n} ${EXERCISES[x.ex].n}`;
@@ -2589,12 +2809,12 @@ async function winChallenge(env, p, now, sec, msgId) {
 
 // Every 30 minutes from the cron: is this today's moment?
 async function suddenRound(env, chats, t) {
-  const date = today();
-  if (slotOf(date) !== t.getUTCHours() * 2 + (t.getUTCMinutes() >= 30 ? 1 : 0)) return;
-  if ((await env.GYM.get("lastround")) === date) return;
-  await env.GYM.put("lastround", date);
+  const date = today(), slot = t.getUTCHours() * 2 + (t.getUTCMinutes() >= 30 ? 1 : 0);
+  if (slotOf(date) === null) return;
   for (const id of chats) {
     try {
+      const s = await getSettings(env, id);
+      if (s.challenges === false || slotOf(date, s.chFrom, s.chTo) !== slot) continue;
       const p = await loadPlayer(env, id);
       if (p.isNew || isPausedPlayer(p) || !chalOn(p) || p.chlog.some((x) => x.date === date)) continue;
       const busy = await getJSON(env, `${id}:chnow`, null);
@@ -2653,7 +2873,7 @@ async function roster(env) {
     const last = c.active[c.active.length - 1] || "";
     const n7 = c.active.filter((d) => d >= from7).length;
     const fast = p.chlog.filter((x) => x.fast && x.date >= from30);
-    return { p, c, id, name: p.name, last, n7, fast, active: n7 > 0, grind: n7 >= 4, stopped: !!last && n7 === 0, never: !last && !p.prev, wait: p.chlog.some((x) => x.wait) };
+    return { p, c, id, name: p.name, last, n7, fast, active: n7 > 0, grind: n7 >= 4, rest: onBreak(p.game), stopped: !!last && n7 === 0 && !onBreak(p.game), never: !last && !p.prev, wait: p.chlog.some((x) => x.wait) };
   }));
 }
 const GROUPS = {
@@ -3094,6 +3314,7 @@ async function sendCard(env, id, html, h, caption, kb, { tries = 2, noText = fal
   form.append("parse_mode", "HTML");
   if (kb) form.append("reply_markup", JSON.stringify(kb));
   form.append("photo", new Blob([png], { type: "image/png" }), "card.png");
+  await saved(env);
   const r = await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendPhoto`, { method: "POST", body: form })).json();
   if (!r.ok) return text();
   const file = r.result?.photo?.[r.result.photo.length - 1]?.file_id;
@@ -3388,10 +3609,10 @@ function shopCard(p, c) {
   const miss = COLOURS[star].p - c.coins, g = p.game.reward;
   const row = (a, b, price) => `<div class="r ln"><div><b class="k">${a}</b><span>${b}</span></div><em class="k">${price}</em></div>`;
   const pr = (n) => `${coin(34)} ${num(n)}`;
-  return page(1362, `${canvas("g", 706, 270, fit(L.kind, L.vals, 250, 215, true))}<div class="ab" style="left:48px;top:44px"><h1>Shop</h1><div class="c" style="font-weight:700;font-size:48px;margin-top:12px">${coin(42, true, "margin:-6px 12px 0 0")}${num(c.coins)}</div></div>
+  return page(1240, `${canvas("g", 706, 270, fit(L.kind, L.vals, 250, 215, true))}<div class="ab" style="left:48px;top:44px"><h1>Shop</h1><div class="c" style="font-weight:700;font-size:48px;margin-top:12px">${coin(42, true, "margin:-6px 12px 0 0")}${num(c.coins)}</div></div>
 <div class="ab" style="left:48px;top:290px"><div class="c" style="font-weight:700;font-size:58px;line-height:1">${COLOURS[star].n} crystal</div>${left.length ? `<div class="c au" style="font-weight:700;font-size:42px;margin-top:10px">${pr(COLOURS[star].p)}</div><div style="font-size:31px;margin-top:6px">${miss > 0 ? `${plural(Math.ceil(miss / 100), "workout")} away` : "You can buy it now"}</div>` : `<div style="font-size:31px;margin-top:10px">You own every colour</div>`}</div>
 <div class="ab tl" style="left:30px;right:30px;top:525px">${tiles}</div>
-<div class="ab" style="left:48px;right:48px;top:825px">${row("Streak shield", "Covers one empty week, one a month", pr(PRICE.shield))}${row("Another quest", "Swap today's workout", pr(PRICE.swap))}${row("Send a challenge", "Surprise a friend", hasMaker(p, c) ? "Free" : pr(PRICE.challenge))}${row(g ? esc(g.name).slice(0, 24) : "My own reward", g ? "Your own reward" : "Pick something real and save for it", g ? `${num(Math.min(c.coins, g.price))} of ${num(g.price)}` : "You decide")}</div>`,
+<div class="ab" style="left:48px;right:48px;top:825px">${row("Streak shield", "Covers one empty week, one a month", pr(PRICE.shield))}${row("Send a challenge", "Surprise a friend", hasMaker(p, c) ? "Free" : pr(PRICE.challenge))}${row(g ? esc(g.name).slice(0, 24) : "My own reward", g ? "Your own reward" : "Pick something real and save for it", g ? `${num(Math.min(c.coins, g.price))} of ${num(g.price)}` : "You decide")}</div>`,
   `.tl{display:grid;grid-template-columns:repeat(4,1fr);text-align:center}.tl b{display:block;font-weight:700;font-size:38px;line-height:1.1}.tl span{font-weight:700;font-size:33px;color:#C2DDD0}.r{display:flex;justify-content:space-between;align-items:center;padding:19px 0}.r b{display:block;font-weight:700;font-size:41px;line-height:1.1}.r span{font-size:28px;color:#9CBBAE}.r em{font-weight:700;font-size:42px;color:#F2C14E;white-space:nowrap}`,
   gems, `radial-gradient(circle 560px at 706px 270px,${COLOUR_BG[star]},#071311)`);
 }
@@ -3417,7 +3638,7 @@ async function hmac(key, text) {
 }
 
 // Telegram signs who opened the app. Returns their id, or 0 if the signature is wrong or older than a day.
-async function appUser(env, init) {
+async function appUser(env, init, whole = false) {
   const q = new URLSearchParams(init || ""), hash = q.get("hash") || "";
   q.delete("hash");
   const text = [...q.entries()].map(([k, v]) => `${k}=${v}`).sort().join("\n");
@@ -3426,7 +3647,7 @@ async function appUser(env, init) {
   let diff = 0;
   for (let i = 0; i < 64; i++) diff |= good.charCodeAt(i) ^ hash.charCodeAt(i);
   if (diff || Date.now() / 1000 - +q.get("auth_date") > 86400) return 0;
-  try { return JSON.parse(q.get("user")).id || 0; } catch { return 0; }
+  try { const u = JSON.parse(q.get("user")); return whole ? (Number.isInteger(u.id) ? u : 0) : u.id || 0; } catch { return 0; }
 }
 
 // Shop prices the admin changed. Read at the start of every request.
@@ -3454,7 +3675,7 @@ async function appData(env, me) {
       last: r.last, n7: r.n7, active: r.active, grind: r.grind, stopped: r.stopped, done: p.chlog.filter((q) => q.ok).length,
       fast: r.fast.map((q) => ({ date: q.date, what: exText(q), sec: q.sec })), wait: p.chlog.filter((q) => q.wait).map((q) => exText(q)).pop() || "",
       odd: oddLifts(p).map((l) => ({ i: l.i, name: l.name, kg: l.kg, reps: l.reps, date: l.date })), days: r.c.active.filter((d) => d >= from), gym: r.c.gym.filter((d) => d >= from),
-      paused: isPausedPlayer(p), counting: isCounted(p), chalOff: p.s.challenges === false, hadToday: p.chlog.some((q) => q.date === today()), flags,
+      rest: r.rest, paused: isPausedPlayer(p), counting: isCounted(p), chalOff: p.s.challenges === false, hadToday: p.chlog.some((q) => q.date === today()), flags,
     };
   });
   const chart = Array.from({ length: 14 }, (_, i) => addDays(today(), i - 13)).map((d) => ({ d, n: R.filter((r) => r.c.active.includes(d)).length }));
@@ -3575,9 +3796,11 @@ async function appRequest(request, env, ctx, url) {
   try {
     const b = await request.json();
     const out = b.a === "home" ? {} : await appAction(env, ctx, me, b);
+    await saved(env);
     return json({ ...out, data: await appData(env, me) });
   } catch (e) {
     console.log("app", e && e.stack);
+    if (e && e.notSaved) return json({ error: "Couldn't save that. Try again in a few minutes." }, 503);
     return json({ error: "That didn't work. Try again." }, 500);
   }
 }
@@ -3600,11 +3823,12 @@ async function openApp(env, id) {
 
 // 21:30: one short summary for the admin.
 async function eveningNote(env) {
+  const R = await roster(env); // reading everyone also repairs their main copies
   if ((await env.GYM.get("admin:evening")) === "off" || (await env.GYM.get("admin:lastnote")) === today()) return;
   const id = await ownerId(env);
   if (!id) return;
   await env.GYM.put("admin:lastnote", today());
-  const R = await roster(env), names = (l) => l.slice(0, 8).map((r) => esc(r.name)).join(", ") + (l.length > 8 ? ` and ${l.length - 8} more` : "");
+  const names = (l) => l.slice(0, 8).map((r) => esc(r.name)).join(", ") + (l.length > 8 ? ` and ${l.length - 8} more` : "");
   const did = R.filter((r) => r.last === today()), stop = R.filter((r) => r.last === addDays(today(), -7)), fast = R.filter((r) => r.fast.some((q) => q.date === today())), wait = R.filter((r) => r.wait), odd = R.filter((r) => oddLifts(r.p).length);
   const lines = [`<b>Today</b>\n${did.length ? `Trained: ${names(did)}` : "Nobody trained today."}`];
   if (stop.length) lines.push(`No training for 7 days: ${names(stop)}`);
@@ -3613,6 +3837,361 @@ async function eveningNote(env) {
   if (odd.length) lines.push(`Lift to check: ${names(odd)}`);
   const base = await env.GYM.get("public_url");
   return send(env, id, lines.join("\n"), base ? { reply_markup: { inline_keyboard: [[{ text: "🛠 Open admin", web_app: { url: `${base}/app` } }]] } } : {});
+}
+
+
+// ---------- member app: every member sees and changes only their own things ----------
+
+const plain = (x, n) => String(x ?? "").replace(/[<>\u0000-\u001f]/g, "").replace(/\s+/g, " ").trim().slice(0, n);
+const isDate = (d) => /^\d{4}-\d\d-\d\d$/.test(d || "") && !isNaN(Date.parse(d));
+const openDate = (d) => isDate(d) && d <= today() && d >= addDays(today(), -30); // people can fix the last 30 days
+const shares = (s) => s.shareDays !== false;
+
+async function memberData(env, id) {
+  const p = await loadPlayer(env, id), c = calc(p), t = today(), ago = addDays(t, -30), before = calc(p, ago);
+  const s = p.s, L = look(p, c), max = Math.max(50, ...Object.values(c.stats));
+  const now = await getJSON(env, `${id}:chnow`, null), prs = await getJSON(env, `${id}:prs`, {});
+  const ids = await getJSON(env, `${id}:friends`, []), ym = t.slice(0, 7);
+  const friends = await Promise.all(ids.map(async (f) => {
+    const o = await loadPlayer(env, f), oc = calc(o), open = shares(o.s);
+    return { id: f, name: o.name, open, look: open ? look(o, oc) : { ...look(o, oc), vals: [22, 22, 22, 22, 22], gold: 0 }, level: open ? oc.level : 0, month: open ? oc.gym.filter((d) => d.startsWith(ym)).length : 0, days: open ? oc.gym.filter((d) => d.startsWith(ym)) : [],
+      prs: open && o.s.sharePrs !== false ? Object.entries(await getJSON(env, `${f}:prs`, {})).map(([n, x]) => ({ n, kg: x.kg, reps: x.reps })).slice(0, 12) : [], can: chalOn(o) && !isPausedPlayer(o) && !onBreak(o.game) };
+  }));
+  const days = {};
+  for (const d of Object.keys(p.days)) { const i = dayInfo(p.days[d]); if (i.type === "gym" || i.type === "rest") days[d] = { type: i.type, muscles: i.muscles || [], place: i.place || "", minutes: i.minutes || 0 }; }
+  const first = c.active.find((d) => d.startsWith(t.slice(0, 4))) || t, months = c.active.some((d) => d < `${t.slice(0, 4)}-01-01`) ? 12 : 13 - +first.slice(5, 7);
+  const log = p.chlog.filter((q) => q.date === t), q = questFor(p);
+  const breakNow = (p.game.breaks || []).find((b) => b.from <= t && b.to >= t);
+  return {
+    me: { id, name: p.name, admin: await isAdmin(env, id) }, today: t, week: monday(t), hour: new Date(Date.now() + 5 * 3600 * 1000).getUTCHours(),
+    level: c.level, total: c.total, into: c.into, need: c.need, left: c.left, coins: c.coins, points: c.points, pts: p.game.pts || {}, stats: c.stats, was: before.stats, wasVals: c.active.some((d) => d > ago) ? shape(before.stats, max) : null,
+    look: L, vals: L.vals, core: hasCore(p, c), title: p.adm.title || p.game.title || "", streak: weekStreak(p, c), shields: shields(p, c), rewards: REWARDS.map((r) => ({ at: r[0], n: r[1], text: r[2] })),
+    quest: { muscles: q.muscles, xp: (50 + 15 * Math.min(3, q.muscles.length)) * (boosted(p, t) ? 2 : 1) + 25, double: boosted(p, t) }, place: lastPlace(p), weekDays: c.active.filter((d) => d >= monday(t)),
+    days, runs: p.runs.slice(-300).map((r, i) => ({ ...r, i: itemKey(r) })), lifts: p.lifts.slice(-60).map((l) => ({ name: l.name, kg: l.kg, reps: l.reps, date: l.date, i: itemKey(l) })), prs: Object.entries(prs).map(([n, x]) => ({ n, kg: x.kg, reps: x.reps, date: x.date })),
+    goal: s.goal, year: { n: c.gym.filter((d) => d.startsWith(t.slice(0, 4))).length, of: s.goal * months }, all: c.gym.length + p.prev,
+    ch: { on: chalOn(p), now: now && now.date === t ? now : null, log: log.map((x) => ({ what: exText(x), ok: x.ok, skip: !!x.skip, wait: !!x.wait })), count: isCounted(p), done: p.chlog.filter((x) => x.ok).length },
+    exercises: Object.keys(EXERCISES).map((k) => ({ k, n: EXERCISES[k].hold ? "plank" : EXERCISES[k].n, hold: !!EXERCISES[k].hold, n0: EXERCISES[k].tiers[tierOf(c.level)] })), todayEx: exerciseOf(t),
+    colours: Object.keys(COLOURS).map((k) => ({ k, n: COLOURS[k].n, p: COLOURS[k].p, own: owns(p, k), lv: colourLevel(p, c, k) ? 0 : COLOURS[k].lv })), types: Object.keys(TYPES).map((k) => ({ k, n: TYPES[k].n, open: typeOpen(p, c, k), lv: TYPES[k].lv })),
+    shop: feature(p, "shop"), runOn: feature(p, "run"), price: { ...PRICE, challenge: hasMaker(p, c) ? 0 : PRICE.challenge }, shieldUsed: p.game.shieldBought === ym,
+    dbl: c.stats.Discipline >= 75 && p.game.dbl !== ym && !boosted(p, t), reward: p.game.reward || null, rewardsDone: (p.game.rewardsDone || []).length,
+    undo: (p.game.buys || []).filter((b) => b.t > Date.now() - 86400000 && (b.what === "shield" || b.what.startsWith("col:"))).map((b) => ({ id: b.id, n: b.n, what: b.what === "shield" ? "Streak shield" : `${COLOURS[b.what.slice(4)]?.n} crystal` })),
+    friends, code: await myCode(env, id), muscles: [...new Set([...s.muscles, "Chest", "Back", "Shoulders", "Biceps", "Triceps", "Legs", "Abs", "Traps"])], places: s.places || [],
+    set: { goal: s.goal, gymDays: s.gymDays, morning: s.morning !== false, nudges: s.nudges !== false, weekly: s.weekly !== false, challenges: s.challenges !== false, chFrom: s.chFrom ?? 10, chTo: s.chTo ?? 20, shareDays: shares(s), sharePrs: s.sharePrs !== false },
+    rest: breakNow ? breakNow.to : "",
+  };
+}
+
+const cleanDay = (x) => {
+  if (!x) return null;
+  if (x.type === "rest") return { type: "rest", muscles: [] };
+  if (x.type !== "gym") return null;
+  const d = { type: "gym", muscles: [...new Set((Array.isArray(x.muscles) ? x.muscles : []).map((m) => plain(m, 20)).filter(Boolean))].slice(0, 8) };
+  if (plain(x.place, 30)) d.place = plain(x.place, 30);
+  if (Number.isInteger(x.minutes) && x.minutes > 0 && x.minutes <= 600) d.minutes = x.minutes;
+  return d;
+};
+
+// Each action answers with what happened, and where it makes sense with the exact way back ("undo").
+async function memberAction(env, ctx, id, b) {
+  const later = (x) => ctx.waitUntil(Promise.resolve(x).catch((e) => console.log("member", e && e.stack)));
+  const p = await loadPlayer(env, id), c = calc(p), t = today(), ym = t.slice(0, 7);
+  const gain = async (say, undo) => { const r = await afterXP(env, id, {}, true); const xp = r.c.total - c.total; return { say: xp > 0 ? `${say}. +${num(xp)} XP` : say, undo, news: r.news }; };
+
+  if (b.a === "day") { // save, change or clear a day. info = null clears it.
+    if (!openDate(b.date)) return { error: "You can change the last 30 days." };
+    const old = p.days[b.date] ? cleanDay(dayInfo(p.days[b.date])) : null, info = cleanDay(b.info);
+    const days = { ...p.days };
+    if (info) days[b.date] = info; else delete days[b.date];
+    await env.GYM.put(`${id}:days`, JSON.stringify(days));
+    const word = b.date === t ? "Today" : prettyDate(b.date), undo = { a: "day", date: b.date, info: old, back: true };
+    if (b.back) return { ...(await gain("Changed back")), say: "Changed back" };
+    if (info?.type === "gym" && old?.type !== "gym") { if (b.date === t) later(afterGymDay(env, id)); return gain(b.date === t ? "Workout saved" : `Workout saved for ${word}`, undo); }
+    return { say: !info ? `${word} cleared` : info.type === "rest" ? `${word} is a rest day` : `${word} changed`, undo };
+  }
+  if (b.a === "run") {
+    if (!feature(p, "run")) return { error: "Run tracking is off for you right now." };
+    const km = Math.round((+b.km || 0) * 100) / 100, min = Math.round((+b.min || 0) * 10) / 10, date = b.date || t;
+    if (!openDate(date)) return { error: "You can add runs for the last 30 days." };
+    if (!(min >= 5 && min <= 600) || km < 0 || km > 100) return { error: "The time goes from 5 to 600 minutes." };
+    if (km && min / km < 2.5) return { error: `${km} km in ${Math.round(min)} minutes is faster than the world record. Check the numbers.` };
+    const run = { date, km, min, u: Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+    await env.GYM.put(`${id}:runs`, JSON.stringify([...p.runs, run].slice(-1000)));
+    return gain(b.back ? "Run is back" : "Run saved", { a: "delrun", i: run.u, back: true });
+  }
+  if (b.a === "delrun") {
+    const r = p.runs.find((x) => itemKey(x) === b.i);
+    if (!r) return { error: "That run is already gone." };
+    const at = p.runs.indexOf(r);
+    await env.GYM.put(`${id}:runs`, JSON.stringify(p.runs.filter((_, i) => i !== at)));
+    return { say: "Run removed", undo: b.back ? undefined : { a: "run", km: r.km, min: r.min, date: r.date, back: true } };
+  }
+  if (b.a === "lift") {
+    const raw = plain(b.name, 30).toLowerCase(), name = ALIASES[raw] || raw, kg = Math.round((+b.kg || 0) * 100) / 100, reps = Math.round(+b.reps || 0), date = b.date || t;
+    if (name.length < 2 || !(kg > 0 && kg <= 500) || !(reps >= 1 && reps <= 100)) return { error: "Check the name, the kg (up to 500) and the reps (up to 100)." };
+    if (!openDate(date)) return { error: "You can add lifts for the last 30 days." };
+    const old = (await getJSON(env, `${id}:prs`, {}))[name], lift = { name, kg, reps, date, u: Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+    const lifts = [...p.lifts, lift].slice(-1000);
+    await env.GYM.put(`${id}:lifts`, JSON.stringify(lifts));
+    await env.GYM.put(`${id}:prs`, JSON.stringify(bestLifts(lifts, p.seeded ? HISTORY.prs : {})));
+    if (dayInfo(p.days[date])?.type !== "gym") await env.GYM.put(`${id}:days`, JSON.stringify({ ...p.days, [date]: { type: "gym", muscles: [] } }));
+    const pr = old && (kg > old.kg || (kg === old.kg && reps > old.reps));
+    return gain(b.back ? "Lift is back" : pr ? `New record: ${name} ${kg} kg` : "Lift saved", { a: "dellift", i: lift.u, back: true });
+  }
+  if (b.a === "dellift") {
+    const l = p.lifts.find((x) => itemKey(x) === b.i);
+    if (!l) return { error: "That lift is already gone." };
+    const at = p.lifts.indexOf(l), lifts = p.lifts.filter((_, i) => i !== at);
+    await env.GYM.put(`${id}:lifts`, JSON.stringify(lifts));
+    await env.GYM.put(`${id}:prs`, JSON.stringify(bestLifts(lifts, p.seeded ? HISTORY.prs : {})));
+    return { say: "Lift removed", undo: b.back ? undefined : { a: "lift", name: l.name, kg: l.kg, reps: l.reps, date: l.date, back: true } };
+  }
+  if (b.a === "swap") { p.game.swap = { date: t, n: (p.game.swap?.date === t ? p.game.swap.n : 0) + 1 }; await saveGame(env, id, p.game); return {}; }
+
+  // ----- challenge: the person picks the exercise and the number -----
+  if (b.a.startsWith("ch-")) {
+    const act = b.a.slice(3), saved = await getJSON(env, `${id}:chnow`, null), now = saved && saved.date === t ? saved : null;
+    const save = (x) => env.GYM.put(`${id}:chnow`, JSON.stringify(x));
+    if (act === "start") {
+      if (!feature(p, "chal")) return { error: "Challenges are off for you right now." };
+      if (!now && p.chlog.some((x) => x.date === t && (x.ok || x.wait))) return { error: "You did today's challenge. Rest up." };
+      const ex = EXERCISES[b.ex] ? b.ex : now?.ex || exerciseOf(t), n = Math.round(+b.n || 0), low = EXERCISES[ex].hold ? 10 : 5, high = EXERCISES[ex].hold ? 300 : 100;
+      if (n < low || n > high || n % 5) return { error: `Pick a number from ${low} to ${high}.` };
+      await save({ date: t, ex, n, sent: now?.sent || Date.now(), acc: Date.now(), tap: Date.now(), done: 0, from: now?.from || "", mode: isCounted(p) || b.count ? "count" : "" });
+      return {};
+    }
+    if (act === "skip") {
+      await env.GYM.delete(`${id}:chnow`);
+      if (now?.acc && !b.day) return { say: "Stopped. You can start again any time today" };
+      await logChallenge(env, p, { ...(now || { date: t, ex: exerciseOf(t), n: 5 }), date: t, ok: false, skip: true });
+      return { say: "No challenge today. You lose nothing", undo: { a: "ch-unskip" } };
+    }
+    if (act === "unskip") { await env.GYM.put(`${id}:chlog`, JSON.stringify(p.chlog.filter((x) => !(x.date === t && x.skip)))); return { say: "The challenge is open again" }; }
+    if (!now || !now.acc) return { error: "Start the challenge first." };
+    const sec = Math.round((Date.now() - now.acc) / 1000), limit = +(await env.GYM.get("admin:limit")) || 10, E = EXERCISES[now.ex];
+    const win = async () => { await env.GYM.delete(`${id}:chnow`); await logChallenge(env, p, { ...now, sec, ok: true, fast: false }); return { ...(await gain(`${exText(now)} done`)), won: true }; };
+    if (act === "five") {
+      if (now.mode !== "count") return { error: "Counting isn't on." };
+      if (Date.now() - now.tap < 5 * (E.sec || 1) * 1000) return { error: "That was very quick. Finish the 5 first." };
+      now.tap = Date.now(); now.done = (now.done || 0) + 5;
+      if (now.done < now.n) { await save(now); return {}; }
+      return win();
+    }
+    if (act === "done") {
+      if (now.mode === "count" && !E.hold) return { error: "Tap after every 5." };
+      if (E.hold && sec < now.n - 2) return { error: `${now.n - sec} more seconds. You can also stop.` };
+      if (sec < minSeconds(now.ex, now.n, limit)) { now.sec = sec; await save(now); await logFast(env, p, now, sec); return { fast: sec }; }
+      return win();
+    }
+    if (act === "first") {
+      if (!now.sec) return { error: "Tap Done first." };
+      const n = p.chlog.filter((x) => x.fast && x.date >= addDays(t, -30) && x.date !== t).length;
+      if (n < 2) return win();
+      await env.GYM.delete(`${id}:chnow`);
+      await logChallenge(env, p, { ...now, ok: false, wait: true, fast: true, sec: now.sec });
+      return { say: "Perfecto will take a look, then you get the XP" };
+    }
+    return { error: "I don't know that action." };
+  }
+
+  // ----- crystal -----
+  if (b.a === "pts") { // the person places all points again, as often as they like
+    const out = {}, have = 3 * (c.level - 1);
+    let sum = 0;
+    for (const k of STATS.slice(1)) { const n = b.pts?.[k] || 0; if (!Number.isInteger(n) || n < 0) return { error: "That doesn't add up." }; if (n) out[k] = n; sum += n; }
+    if (sum > have) return { error: `You have ${plural(have, "point")} in total.` };
+    const old = { ...(p.game.pts || {}) };
+    p.game.pts = out;
+    await saveGame(env, id, p.game);
+    return { say: b.back ? "Changed back" : "Points saved", undo: b.back ? undefined : { a: "pts", pts: old, back: true } };
+  }
+  if (b.a === "wear") {
+    if (!TYPES[b.kind] || !typeOpen(p, c, b.kind)) return { error: `That type opens at level ${TYPES[b.kind]?.lv || "?"}.` };
+    if (!COLOURS[b.col] || !owns(p, b.col)) return { error: "You don't have that colour yet." };
+    const old = look(p, c);
+    p.game.type = b.kind; p.game.colour = b.col;
+    await saveGame(env, id, p.game);
+    return { say: b.back ? "Changed back" : `You're wearing ${COLOURS[b.col].n} ${TYPES[b.kind].n}`, undo: b.back ? undefined : { a: "wear", kind: old.kind, col: old.col, back: true } };
+  }
+  if (b.a === "dbl") {
+    if (c.stats.Discipline < 75 || p.game.dbl === ym) return { error: "You already used it this month." };
+    p.game.dbl = ym; p.game.boosts = [...(p.game.boosts || []), { from: t, to: t }];
+    await saveGame(env, id, p.game);
+    return { ...(await gain("Double XP is on until midnight")), undo: { a: "undbl" } };
+  }
+  if (b.a === "undbl") {
+    if (p.game.dbl !== ym || !(p.game.boosts || []).some((x) => x.from === t && x.to === t)) return { error: "It can only be undone on the same day." };
+    delete p.game.dbl; p.game.boosts = p.game.boosts.filter((x) => !(x.from === t && x.to === t));
+    await saveGame(env, id, p.game);
+    return { say: "Double XP saved for another day" };
+  }
+
+  // ----- shop -----
+  if (["buy", "shield", "goal", "claim", "sendch"].includes(b.a) && !feature(p, "shop")) return { error: "The shop is closed for you right now." };
+  if (b.a === "buy") {
+    const k = COLOURS[b.col];
+    if (!k || b.col === "emerald") return { error: "Pick a colour." };
+    if (owns(p, b.col)) return { error: `${k.n} is already yours.` };
+    if (!colourLevel(p, c, b.col)) return { error: `${k.n} opens at level ${k.lv}.` };
+    if (c.coins < k.p) return { error: `You need ${num(k.p - c.coins)} more coins.` };
+    p.game.colours = [...(p.game.colours || []), b.col]; p.game.colour = b.col;
+    if (TYPES[b.kind] && typeOpen(p, c, b.kind)) p.game.type = b.kind;
+    addBuy(p, `col:${b.col}`, k.p);
+    await saveGame(env, id, p.game);
+    return { say: `${k.n} is yours`, undo: { a: "unbuy", id: p.game.buys[p.game.buys.length - 1].id } };
+  }
+  if (b.a === "shield") {
+    if (p.game.shieldBought === ym) return { error: "One shield a month. You have this month's already." };
+    if (c.coins < PRICE.shield) return { error: `You need ${num(PRICE.shield - c.coins)} more coins.` };
+    p.game.shieldBought = ym; p.game.shields = (p.game.shields || 0) + 1;
+    addBuy(p, "shield", PRICE.shield);
+    await saveGame(env, id, p.game);
+    return { say: "Shield bought", undo: { a: "unbuy", id: p.game.buys[p.game.buys.length - 1].id } };
+  }
+  if (b.a === "unbuy") {
+    const x = (p.game.buys || []).find((q) => q.id === b.id);
+    if (!x || x.t < Date.now() - 86400000 || !(x.what === "shield" || x.what.startsWith("col:"))) return { error: "Purchases can be undone for one day." };
+    p.game.buys = p.game.buys.filter((q) => q !== x);
+    if (x.what === "shield") { p.game.shields = Math.max(0, (p.game.shields || 0) - 1); delete p.game.shieldBought; }
+    else { const col = x.what.slice(4); p.game.colours = (p.game.colours || []).filter((q) => q !== col); if (p.game.colour === col) delete p.game.colour; }
+    await saveGame(env, id, p.game);
+    return { say: `${num(x.n)} coins are back` };
+  }
+  if (b.a === "goal") {
+    const name = plain(b.name, 40), price = Math.round(+b.price || 0), old = p.game.reward || null;
+    if (b.name === null) { delete p.game.reward; await saveGame(env, id, p.game); return { say: "Reward removed. Your coins stay", undo: old && { a: "goal", name: old.name, price: old.price } }; }
+    if (name.length < 2 || price < 100 || price > 100000) return { error: "Write what you want, and a price from 100 to 100,000 coins." };
+    p.game.reward = { name, price };
+    await saveGame(env, id, p.game);
+    return { say: "Reward saved" };
+  }
+  if (b.a === "claim") {
+    const g = p.game.reward;
+    if (!g || c.coins < g.price) return { error: "Not enough coins yet." };
+    p.game.rewardsDone = [...(p.game.rewardsDone || []), { ...g, date: t }];
+    delete p.game.reward; addBuy(p, "reward", g.price);
+    await saveGame(env, id, p.game);
+    return { say: `${g.name}. You earned it!` };
+  }
+
+  // ----- friends -----
+  if (b.a === "addfriend") {
+    const code = plain(b.code, 12).toUpperCase().replace(/\s/g, ""), other = parseInt((await env.GYM.get(`code:${code}`)) || "0", 10);
+    if (!other) return { error: "No one has that code. Check it and try again." };
+    if (other === id) return { error: "That's your own code." };
+    if ((await getJSON(env, `${id}:friends`, [])).includes(other)) return { error: "You're already friends." };
+    await send(env, other, `<b>${esc(p.name)}</b> wants to be gym friends. You'll both see each other's calendar and PRs. You can hide yours in the app.`, { reply_markup: keyboard([[["Accept", `fy_${id}`], ["Decline", `fn_${id}`]]]) });
+    return { say: "Request sent. They can accept or decline" };
+  }
+  if (b.a === "delfriend") {
+    for (const [x, y] of [[id, b.id], [b.id, id]]) { const l = await getJSON(env, `${x}:friends`, []); if (l.includes(y)) await env.GYM.put(`${x}:friends`, JSON.stringify(l.filter((q) => q !== y))); }
+    return { say: "Removed. They don't get a message" };
+  }
+  if (b.a === "sendch") {
+    if (!(await getJSON(env, `${id}:friends`, [])).includes(b.id)) return { error: "You're not friends with them." };
+    const cost = hasMaker(p, c) ? 0 : PRICE.challenge, o = await loadPlayer(env, b.id), busy = await getJSON(env, `${b.id}:chnow`, null);
+    if (c.coins < cost) return { error: `You need ${num(cost - c.coins)} more coins.` };
+    if (!chalOn(o) || isPausedPlayer(o) || onBreak(o.game)) return { error: `${o.name} doesn't want challenges right now. You keep your coins.` };
+    if ((busy && busy.date === t) || o.chlog.some((q) => q.date === t)) return { error: `${o.name} already has one today. You keep your coins.` };
+    if (cost) { addBuy(p, "challenge", cost); await saveGame(env, id, p.game); }
+    later(sendChallenge(env, o, calc(o), { ex: EXERCISES[b.ex] ? b.ex : undefined, from: p.name }));
+    return { say: `Sent to ${o.name}` };
+  }
+
+  // ----- their own rules -----
+  if (b.a === "set") {
+    const s = await getSettings(env, id), v = b.v, k = b.k;
+    if (["morning", "nudges", "weekly", "challenges", "shareDays", "sharePrs"].includes(k) && typeof v === "boolean") s[k] = v;
+    else if (k === "goal" && Number.isInteger(v) && v >= 1 && v <= 31) s.goal = v;
+    else if (k === "gymDays" && Array.isArray(v)) s.gymDays = [...new Set(v)].filter((x) => Number.isInteger(x) && x >= 0 && x <= 6).sort();
+    else if (k === "hours" && Array.isArray(v) && Number.isInteger(v[0]) && Number.isInteger(v[1]) && v[0] >= 6 && v[1] <= 23 && v[1] - v[0] >= 1) { s.chFrom = v[0]; s.chTo = v[1]; }
+    else return { error: "That setting can't be saved." };
+    await saveSettings(env, id, s);
+    return { say: "Saved" };
+  }
+  if (b.a === "break") {
+    const n = Math.round(+b.days || 0), yesterday = addDays(t, -1);
+    const list = (p.game.breaks || []).map((x) => (x.to >= t ? { ...x, to: yesterday } : x)).filter((x) => x.from <= x.to);
+    if (n) { if (![3, 7, 14, 30, 90].includes(n)) return { error: "Pick how long." }; list.push({ from: t, to: addDays(t, n - 1) }); }
+    p.game.breaks = list.slice(-50);
+    await saveGame(env, id, p.game);
+    if (n) await env.GYM.delete(`${id}:chnow`);
+    return { say: n ? `Take your time. Your streak is safe until ${prettyDate(addDays(t, n - 1))}` : "Welcome back!" };
+  }
+  if (b.a === "ask") {
+    const text = String(b.text || "").trim().slice(0, 1000), owner = await ownerId(env);
+    if (!text || !owner) return { error: "Write your question first." };
+    await send(env, owner, `<b>Question from ${esc(p.name)}</b>\n${esc(text)}`, { reply_markup: keyboard([[["💬 Answer", `y_write_${id}`]]]) });
+    return { say: "Sent. The answer comes in the chat" };
+  }
+  if (b.a === "export") {
+    const out = { name: p.name, saved: t, level: c.level, xp: c.total, coins: c.coins, stats: c.stats, workouts_before_the_bot: p.prev };
+    for (const k of ["days", "lifts", "prs", "runs", "chlog", "weights", "settings", "game"]) out[k] = await getJSON(env, `${id}:${k}`, null);
+    const form = new FormData();
+    form.append("chat_id", String(id));
+    form.append("caption", "Everything the gym bot has saved about you.");
+    form.append("document", new Blob([JSON.stringify(out, null, 2)], { type: "application/json" }), `my-gym-data-${t}.json`);
+    await saved(env);
+    const r = await (await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendDocument`, { method: "POST", body: form })).json();
+    return r.ok ? { say: "I sent the file to our chat" } : { error: "The file didn't arrive. Open the chat with the bot and try again." };
+  }
+  if (b.a === "erase") {
+    if (b.word !== "DELETE") return { error: "Type DELETE to confirm." };
+    if (await isAdmin(env, id)) return { error: "You run this bot, so your account can't be deleted here." };
+    await eraseMember(env, id);
+    return { gone: true };
+  }
+  return { error: "I don't know that action." };
+}
+
+// The person's own choice, and final: their data, backup, diary and friend code all go.
+async function eraseMember(env, id) {
+  await saved(env);
+  const kv = env.GYM.raw || env.GYM;
+  for (const f of await getJSON(env, `${id}:friends`, [])) await env.GYM.put(`${f}:friends`, JSON.stringify((await getJSON(env, `${f}:friends`, [])).filter((x) => x !== id)));
+  const code = await kv.get(`${id}:code`), ckey = await kv.get(`${id}:ckey`);
+  let cursor;
+  do { const l = await kv.list({ prefix: `${id}:`, cursor }); for (const k of l.keys) await kv.delete(k.name); cursor = l.list_complete ? null : l.cursor; } while (cursor);
+  await saved(env); // the friends lists
+  env.GYM.forget(id);
+  await kv.delete(`backup:v1:${id}`);
+  if (code) await kv.delete(`code:${code}`);
+  if (ckey) await kv.delete(`ckey:${ckey}`);
+  await kv.put("chats", JSON.stringify(JSON.parse((await kv.get("chats")) || "[]").filter((x) => x !== id)));
+}
+
+async function memberRequest(request, env, ctx, url) {
+  if (url.pathname === "/me") return new Response(ME_HTML.replace("/*CRYSTALS*/", () => CRYSTAL_JS), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache", "x-robots-tag": "noindex", "referrer-policy": "no-referrer" } });
+  const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  if (request.method !== "POST") return json({ error: "Not found." }, 404);
+  const user = await appUser(env, request.headers.get("x-init"), true);
+  if (!user) return json({ error: "Open this from the button in the bot." }, 403);
+  const id = user.id;
+  await loadPrices(env);
+  try {
+    await rememberChat(env, id, user);
+    await ensureGame(env, id);
+    if (isPausedPlayer(await loadPlayer(env, id)) && !(await isAdmin(env, id))) return json({ error: "Your account is paused. Your progress is safe. Write to Perfecto if you want to come back." });
+    const b = await request.json();
+    const out = b.a === "home" ? {} : await memberAction(env, ctx, id, b);
+    if (out.gone) return json(out);
+    await saved(env);
+    return json({ ...out, data: await memberData(env, id) });
+  } catch (e) {
+    console.log("member", e && e.stack);
+    if (e && e.notSaved) return json({ error: "Couldn't save that. Try again in a few minutes.", data: await memberData(env, id).catch(() => undefined) }, 503);
+    return json({ error: "That didn't work. Nothing was lost. Try again." }, 500);
+  }
+}
+
+// The button next to the message box opens the member app for everyone (the owner's opens the admin app).
+let BASE = "", menuDone = false;
+async function loadBase(env) {
+  BASE = (await env.GYM.get("public_url")) || "";
+  if (menuDone || !BASE) return;
+  menuDone = true;
+  if ((await env.GYM.get("menu:all")) === "1") return;
+  const r = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "My gym", web_app: { url: `${BASE}/me` } } });
+  if (r.ok) await env.GYM.put("menu:all", "1");
 }
 
 // Draws the crystals inside the picture page. 
@@ -3678,5 +4257,8 @@ window.gems=function(list,budget){var t=performance.now(),J=list.map(job),n=0;do
 })();
 `;
 
+// The member app page (readable copy: gym_member_app.html).
+const ME_HTML = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<title>My gym<\/title>\n<script src=\"https://telegram.org/js/telegram-web-app.js\"><\/script>\n<link href=\"https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:wght@400;500;600&display=swap\" rel=\"stylesheet\">\n<style>\n:root{--bg:#071311;--card:#0F231E;--card2:#17342D;--line:#21463D;--txt:#EEF7F0;--mut:#9CBBAE;--gold:#F2C14E;--ink:#0A1F1A;--green:#1B7A5F;--mint:#8FE8C0;--hue:#0E3B31;--bot:max(var(--tg-safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px))}\n*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}\nhtml,body{background:var(--bg)}body{color:var(--txt);font:400 17px/1.4 'Saira Semi Condensed',system-ui,sans-serif;padding:var(--tg-content-safe-area-inset-top,0px) 0 calc(90px + var(--bot));min-height:100vh}\nbutton,input,textarea{font:inherit;color:inherit;border:0;background:none;border-radius:0}button{cursor:pointer;text-align:inherit}:focus-visible{outline:3px solid var(--mint);outline-offset:2px}\nh1,h2,.c{font-family:'Saira Condensed',system-ui,sans-serif}h1{font-weight:800;font-size:36px;line-height:1}h2{font-weight:700;font-size:25px;line-height:1.1;margin:28px 0 10px}\n.wrap{max-width:560px;margin:0 auto;padding:18px 16px 0}.mut{color:var(--mut)}.small{font-size:15px}.gold{color:var(--gold)}\n.top{position:relative;background:radial-gradient(circle 260px at 78% 100px,var(--hue),var(--bg))}.top:after{content:\"\";position:absolute;left:0;right:0;bottom:0;height:90px;background:linear-gradient(transparent,var(--bg))}.top>*{position:relative;z-index:1}\n.card{background:var(--card);border-radius:18px;padding:18px 16px}.card+.card{margin-top:12px}.card h3{font:700 27px/1.1 'Saira Condensed',system-ui,sans-serif}\n.btn{display:inline-block;background:var(--card2);font-weight:600;border-radius:13px;min-height:46px;padding:10px 16px;text-align:center}.btn.go{background:var(--gold);color:var(--ink)}.btn.big{display:block;width:100%;min-height:56px;font-size:19px;margin-top:14px}.btn.thin{background:none;box-shadow:inset 0 0 0 1.5px var(--line)}.btn.bad{background:#4A1D14;color:#FFC9B8}.btn:disabled{opacity:.5}\n.two{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.two .btn{flex:1 1 40%}\n.bar{height:14px;border-radius:7px;background:#1C3A32;overflow:hidden}.bar u{display:block;height:100%;border-radius:7px;background:var(--gold);transition:width .5s}\n.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:var(--card2);border-radius:12px;min-height:44px;padding:9px 14px;font-weight:500}.chip.on{background:var(--mint);color:var(--ink);font-weight:600}\n.in{width:100%;background:#0A1B17;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;min-height:50px;font-size:17px;color-scheme:dark}textarea.in{min-height:90px;display:block;resize:vertical}\n.step{display:flex;align-items:center;justify-content:space-between;gap:10px}.step button{width:52px;height:52px;border-radius:14px;background:var(--card2);font:700 30px/1 'Saira Condensed',sans-serif;text-align:center;flex:none}.step b{font:800 44px/1 'Saira Condensed',sans-serif;text-align:center;flex:1}\n.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;text-align:center;font-size:14px;color:var(--mut)}.wk i{display:block;height:34px;border-radius:10px;background:var(--card2);margin-bottom:4px}.wk .y i{background:var(--gold)}.wk .t i{box-shadow:inset 0 0 0 2.5px var(--mint)}\n.row{display:flex;align-items:center;gap:12px;width:100%;padding:13px 0;border-bottom:1px solid var(--line)}.row:last-child{border:0}.row>div{flex:1;min-width:0}.row b{display:block;font:700 21px/1.15 'Saira Condensed',system-ui,sans-serif}.row span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}.row img{width:54px;height:54px;flex:none}\n.sw{position:relative;flex:none;width:54px;height:33px;border-radius:17px;background:#38564C;transition:background .15s}.sw:after{content:\"\";position:absolute;left:3px;top:3px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .15s}.sw.on{background:#2FA37D}.sw.on:after{transform:translateX(21px)}\n.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}.cal em{font-style:normal;font-size:13px;color:var(--mut);text-align:center}.cal button,.cal u{text-decoration:none;display:block;min-height:54px;border-radius:9px;background:var(--card);color:#7FA294;padding:5px 6px;font-size:11.5px;line-height:1.15;overflow:hidden;text-align:left;width:100%}.cal b{display:block;font:700 17px/1.1 'Saira Condensed',sans-serif}.cal .y{background:var(--green);color:#fff}.cal .r{background:#154F6B;color:#fff}.cal u{background:none;color:#3E5F55}.cal .t{box-shadow:inset 0 0 0 2.5px var(--gold)}\n.tabs{position:fixed;left:0;right:0;bottom:0;background:#0A1B17;border-top:1px solid var(--line);padding-bottom:var(--bot);z-index:5}.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr)}.tabs button{padding:9px 0 8px;text-align:center;font-size:13.5px;font-weight:500;color:var(--mut)}.tabs svg{display:block;margin:0 auto 1px;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.tabs .on{color:var(--gold);font-weight:600}\n.shade{position:fixed;inset:0;background:#000000a8;z-index:9;display:flex;align-items:flex-end}.sheet{background:var(--card);width:100%;max-width:560px;max-height:92vh;overflow-y:auto;margin:0 auto;border-radius:20px 20px 0 0;padding:22px 18px calc(18px + var(--bot))}.sheet h2{margin:0 0 6px;font-size:30px}.sheet h4{font-weight:500;font-size:15px;color:var(--mut);margin:16px 0 8px}\n.toast{position:fixed;left:14px;right:14px;bottom:calc(88px + var(--bot));background:var(--txt);color:var(--ink);border-radius:13px;padding:8px 8px 8px 16px;min-height:56px;z-index:12;max-width:532px;margin:0 auto;font-weight:500;display:flex;align-items:center;gap:10px}.toast span{flex:1}.toast button{background:var(--ink);color:#fff;border-radius:10px;padding:9px 16px;font-weight:600;min-height:42px}.toast.err{background:#FFC9B8}\n.gem{position:relative;width:100%;max-width:390px;margin:0 auto;aspect-ratio:1}.gem img{position:absolute;inset:9%;width:82%;height:82%}.gem svg{position:absolute;inset:9%;width:82%;height:82%;overflow:visible;pointer-events:none}.gem div{position:absolute;line-height:1.05;font-size:14px;color:#C2DDD0;white-space:nowrap}.gem b{font:800 29px/1 'Saira Condensed',sans-serif;color:#fff;display:block}.gem b i{font-style:normal;font-size:18px;color:var(--gold);margin-left:4px}\n.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.tiles.f{grid-template-columns:repeat(5,1fr)}.tile{background:var(--card);border-radius:13px;text-align:center;padding:4px 2px 9px;font-weight:600;font-size:14.5px;line-height:1.2}.tile img{width:100%;aspect-ratio:1;display:block}.tile span{display:block;font-weight:400;font-size:13px;color:var(--mut)}.tile.on{box-shadow:inset 0 0 0 2.5px var(--gold)}\n.dock{position:sticky;bottom:calc(72px + var(--bot));z-index:4;background:#0A1B17f2;border:1px solid var(--line);border-radius:18px;padding:12px;margin-top:16px}\n.ch{background:var(--gold);color:var(--ink)}.ch .mut{color:#5B4510}.ch .btn{background:#E0AB34}.ch .btn.go{background:var(--ink);color:#fff}.ch .chip{background:#E0AB34}.ch .chip.on{background:var(--ink);color:#fff}.ch .step button{background:#E0AB34}.ch .step b{font-size:76px}\n.coins{display:grid;grid-template-columns:repeat(10,1fr);gap:5px;margin:12px 0}.coins i{aspect-ratio:1;border-radius:50%;background:#17332C;box-shadow:inset 0 0 0 2px #28493F}.coins i.on{background:var(--gold);box-shadow:inset 0 0 0 3px #C08F22}\n.up{position:fixed;inset:0;z-index:20;background:radial-gradient(circle 420px at 50% 42%,var(--hue),#04100D);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px}.up img{width:270px;height:270px;animation:pop .7s cubic-bezier(.2,1.4,.4,1)}.up b{font:800 104px/.9 'Saira Condensed',sans-serif}@keyframes pop{from{transform:scale(.3);opacity:0}}\n.mid{padding:90px 24px;text-align:center}@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}\n<\/style><\/head><body><div id=\"app\"><div class=\"mid mut\">Loading<\/div><\/div>\n<script>/*CRYSTALS*/<\/script>\n<script>\nconst tg = window.Telegram && Telegram.WebApp, $ = (q) => document.querySelector(q), $$ = (q) => [...document.querySelectorAll(q)], esc = (s) => String(s ?? \"\").replace(/[&<>\"]/g, (c) => ({ \"&\": \"&amp;\", \"<\": \"&lt;\", \">\": \"&gt;\", '\"': \"&quot;\" })[c]);\nconst num = (n) => String(n).replace(/\\B(?=(\\d{3})+$)/g, \",\"), pl = (n, w) => `${num(n)} ${w}${n === 1 ? \"\" : \"s\"}`, cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);\nconst MONTH = \"January February March April May June July August September October November December\".split(\" \"), DAY = \"Sun Mon Tue Wed Thu Fri Sat\".split(\" \"), nice = (d) => `${+d.slice(8)} ${MONTH[+d.slice(5, 7) - 1].slice(0, 3)}`;\nconst add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), wd = (d) => new Date(d + \"T00:00Z\").getUTCDay(), when = (d) => (d === D.today ? \"Today\" : d === add(D.today, -1) ? \"Yesterday\" : `${DAY[wd(d)]}, ${nice(d)}`);\nconst time = (m) => { m = Math.round(m); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : \"\"}`; };\nconst STATS = [\"Discipline\", \"Strength\", \"Core\", \"Endurance\", \"Power\"], HUE = { emerald: \"#0E3B31\", ruby: \"#4A1220\", sapphire: \"#10265E\", amethyst: \"#3C1B5C\", topaz: \"#4A3510\", lime: \"#2B4210\", rose: \"#4A2234\", ice: \"#1C3E4A\", sunset: \"#4F2030\", aurora: \"#2C2468\", night: \"#23262E\", diamond: \"#2C3138\" };\nconst A = (o) => `data-a='${esc(JSON.stringify(o)).replace(/'/g, \"&#39;\")}'`;\nlet D = null, tab = \"today\", busy = false, month = \"\", TRY = null, PTS = null, C = null, E = null, start = 0, drafts = { ask: \"\", code: \"\", rn: \"\", rp: \"\" };\n\n// ----- talking to the bot -----\nasync function call(b) {\n  if (busy) return null;\n  busy = true; $$(\".btn\").forEach((x) => (x.disabled = true));\n  let r;\n  try { r = await (await fetch(\"me/api\", { method: \"POST\", headers: { \"content-type\": \"application/json\", \"x-init\": (tg && tg.initData) || \"\" }, body: JSON.stringify(b) })).json(); }\n  catch { r = { error: \"No connection. Check before you try again, it may have arrived.\" }; }\n  busy = false;\n  if (r.gone) { $(\"#app\").innerHTML = `<div class=\"mid\"><h1>Everything is deleted<\/h1><p class=\"mut\" style=\"margin-top:14px\">Thanks for training with us. If you ever come back, send /start and you begin fresh.<\/p><\/div>`; $$(\".shade\").forEach((x) => x.remove()); return r; }\n  if (r.data) { D = r.data; PTS = { ...D.pts }; for (const b of later.values()) { D.set[b.k] = b.v; if (b.k === \"goal\") D.goal = b.v; } }\n  if (!D) { $(\"#app\").innerHTML = `<div class=\"mid\"><h1>Can't open this<\/h1><p class=\"mut\" style=\"margin-top:14px\">${esc(r.error || \"\")}<\/p><\/div>`; return r; }\n  draw(true);\n  if (r.error) toast(r.error, null, true); else if (r.say) toast(r.say, r.undo);\n  if (r.news && r.news.length) party(r.news);\n  if (tg && tg.HapticFeedback && b.a !== \"home\") tg.HapticFeedback.notificationOccurred(r.error ? \"error\" : \"success\");\n  return r;\n}\n// Quick taps are shown at once and saved together, a moment after the last one.\nconst later = new Map(); let lt;\nfunction soon(b) { later.set(b.k, b); clearTimeout(lt); lt = setTimeout(sendLater, 900); }\nasync function sendLater() { clearTimeout(lt); while (later.size) { if (busy) { lt = setTimeout(sendLater, 300); return; } const [k, b] = later.entries().next().value; later.delete(k); await call(b); } }\ndocument.addEventListener(\"visibilitychange\", () => { if (document.hidden) sendLater(); });\nlet tt;\nfunction toast(text, undo, bad) {\n  $$(\".toast\").forEach((x) => x.remove());\n  const e = document.createElement(\"div\"); e.className = \"toast\" + (bad ? \" err\" : \"\"); e.setAttribute(\"role\", \"status\");\n  e.innerHTML = `<span>${esc(text)}<\/span>${undo ? `<button ${A(undo)}>Undo<\/button>` : \"\"}`;\n  document.body.append(e); clearTimeout(tt); tt = setTimeout(() => e.remove(), undo ? 9000 : bad ? 6000 : 3000);\n}\nfunction sheet(html) { close(); const e = document.createElement(\"div\"); e.className = \"shade\"; e.innerHTML = `<div class=\"sheet\" role=\"dialog\" aria-modal=\"true\">${html}<\/div>`; document.body.append(e); bb(); setTimeout(work, 30); return e; }\nfunction close() { $$(\".shade,.toast\").forEach((x) => x.remove()); E = null; bb(); }\nconst bb = () => { if (tg && tg.BackButton) ($(\".shade\") || TRY || tab !== \"today\" ? tg.BackButton.show() : tg.BackButton.hide()); };\nfunction party(news) {\n  const n = news[0], e = document.createElement(\"div\"); e.className = \"up\";\n  e.innerHTML = n.k === \"level\" ? `${gem({ ...D.look }, 420)}<div class=\"gold c\" style=\"font-weight:700;font-size:30px;margin-top:6px\">Level up<\/div><b>${n.to}<\/b><p style=\"margin-top:14px\">${n.opened.length ? `${n.opened.join(\" and \")} crystal is open. ` : \"\"}You have ${pl(D.points, \"point\")} to spend.<\/p>` : `${gem({ ...D.look }, 420)}<h1 style=\"margin-top:10px\">${esc(n.name)}<\/h1><p style=\"margin-top:12px;max-width:300px\">${esc(n.text)}<\/p>`;\n  e.innerHTML += `<button class=\"btn go big\" style=\"max-width:300px\" data-next>Nice<\/button>`;\n  e.onclick = (x) => { if (x.target.closest(\"[data-next]\")) { e.remove(); if (news.length > 1) party(news.slice(1)); } };\n  document.body.append(e); setTimeout(work, 10);\n}\n\n// ----- crystals -----\nconst pics = {}, queue = [];\nfunction gem(L, n = 170, extra = \"\") { const l = { kind: L.kind, col: L.col, vals: L.vals, gold: L.gold || 0 }, key = JSON.stringify(l) + n; if (!pics[key] && !queue.some((q) => q.key === key)) queue[n > 200 ? \"unshift\" : \"push\"]({ key, l, n }); return `<img alt=\"\" ${extra} data-g='${key}' src=\"${pics[key] || \"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==\"}\">`; }\nlet working = false;\nfunction work() {\n  if (working) return; const q = queue.shift(); if (!q) return; working = true;\n  const c = document.createElement(\"canvas\"); c.id = \"work\"; c.width = c.height = q.n; c.style.display = \"none\"; document.body.append(c);\n  try { gems([{ id: \"work\", ...q.l }], q.n > 200 ? 480 : 110); pics[q.key] = c.toDataURL(); } catch {}\n  c.remove(); $$(\"[data-g]\").forEach((i) => { if (i.dataset.g === q.key && pics[q.key]) i.src = pics[q.key]; });\n  working = false; if (queue.length) setTimeout(work, 24);\n}\nconst crad = (v) => (100 + v * 5.3) / 360;\nconst tips = (kind, vals) => vals.map((v, i) => { if (kind === \"crown\") { const t = ([0, 27, 54, -54, -27][i] * Math.PI) / 180, L = (0.42 + crad(v) * 1.08) * [1.12, 1.05, 0.78, 0.78, 1.05][i]; return [Math.sin(t) * (0.1 + L), 0.84 - Math.cos(t) * L]; } const t = ((-90 + 72 * i) * Math.PI) / 180, r = crad(v) * (kind === \"star\" ? 0.99 : 1); return [r * Math.cos(t), r * Math.sin(t)]; });\nconst shape = (s) => { const m = Math.max(50, ...Object.values(s)); return STATS.map((k) => Math.round((s[k] / m) * 50)); };\n\n// ----- today -----\nfunction today() {\n  const d = D.days[D.today], ran = D.runs.filter((r) => r.date === D.today), hi = D.hour < 5 ? \"Hello\" : D.hour < 12 ? \"Good morning\" : D.hour < 18 ? \"Good afternoon\" : \"Good evening\", n = D.weekDays.length, m = Object.keys(D.days).filter((x) => x.startsWith(D.today.slice(0, 7)) && D.days[x].type === \"gym\").length;\n  let q;\n  if (d && d.type === \"gym\") q = `<div class=\"mint small\" style=\"color:var(--mint)\">Done today<\/div><h3>${esc(d.muscles.join(\" and \") || \"Workout\")}<\/h3><p class=\"mut\">${[d.place, d.minutes ? time(d.minutes) : \"\"].filter(Boolean).map(esc).join(\", \") || \"Great work. Rest well.\"}<\/p><div class=\"two\"><button class=\"btn\" data-day=\"${D.today}\">Change<\/button><button class=\"btn\" data-lift>Add a lift<\/button>${D.runOn ? `<button class=\"btn\" data-run>Add a run<\/button>` : \"\"}<\/div>`;\n  else if (d && d.type === \"rest\") q = `<h3>Rest day<\/h3><p class=\"mut\">Muscles grow while you rest.<\/p><div class=\"two\"><button class=\"btn\" data-day=\"${D.today}\">I trained after all<\/button><button class=\"btn\" ${A({ a: \"day\", date: D.today, info: null })}>Undo rest day<\/button><\/div>`;\n  else q = `<div class=\"small mut\">${ran.length ? \"You ran today. If you also train:\" : D.quest.double ? \"Double XP today\" : \"Idea for today\"}<\/div><div style=\"display:flex;justify-content:space-between;gap:10px;align-items:baseline\"><h3>${esc(D.quest.muscles.join(\" and \") || \"Any workout\")}<\/h3><b class=\"c gold\" style=\"font-size:23px;white-space:nowrap\">+${D.quest.xp} XP<\/b><\/div>\n<button class=\"btn go big\" ${A({ a: \"day\", date: D.today, info: { type: \"gym\", muscles: D.quest.muscles, place: D.place } })}>I trained this<\/button><div class=\"two\"><button class=\"btn\" data-day=\"${D.today}\">Something else<\/button><button class=\"btn\" ${A({ a: \"swap\" })}>Another idea<\/button>${D.runOn ? `<button class=\"btn\" data-run>I ran<\/button>` : \"\"}<button class=\"btn\" ${A({ a: \"day\", date: D.today, info: { type: \"rest\" } })}>Rest day<\/button><\/div>`;\n  return `<div class=\"top\"><div class=\"wrap\" style=\"display:flex;align-items:center\"><div style=\"flex:1\"><div class=\"mut\">${hi}, ${esc(D.me.name)}<\/div><div style=\"display:flex;align-items:flex-end;gap:9px;margin-top:10px\"><span class=\"c\" style=\"font-weight:800;font-size:92px;line-height:.76\">${D.level}<\/span><span class=\"c gold\" style=\"font-weight:600;font-size:22px;line-height:1\">Level<\/span><\/div><\/div><button data-t=\"crystal\" aria-label=\"Open my crystal\" style=\"width:168px;height:160px;margin:-8px -10px -14px 0\">${gem(D.look, 420, 'style=\"width:168px;height:168px\"')}<\/button><\/div>\n<div class=\"wrap\" style=\"padding-top:14px\"><div class=\"bar\"><u style=\"width:${Math.max(2, (D.into / D.need) * 100)}%\"><\/u><\/div><div style=\"display:flex;justify-content:space-between;margin-top:6px\"><span class=\"gold\" style=\"font-weight:600\">${num(D.left)} XP to level ${D.level + 1}<\/span><span class=\"mut\">${num(D.coins)} coins<\/span><\/div><\/div><\/div>\n<div class=\"wrap\">${D.rest ? `<div class=\"card\" style=\"margin-bottom:12px\"><h3>You're on a break<\/h3><p class=\"mut\">Your streak is safe until ${nice(D.rest)}. No messages until then.<\/p><button class=\"btn big\" ${A({ a: \"break\", days: 0 })}>I'm back<\/button><\/div>` : \"\"}\n<div class=\"card\">${q}<\/div>${chal()}\n<h2>This week: ${n >= 3 ? `${pl(n, \"day\")}, quest done` : `${n} of 3 days`}<\/h2><div class=\"wk\">${[0, 1, 2, 3, 4, 5, 6].map((i) => { const x = add(D.week, i); return `<div class=\"${D.weekDays.includes(x) ? \"y\" : \"\"} ${x === D.today ? \"t\" : \"\"}\"><i><\/i>${DAY[wd(x)][0]}<\/div>`; }).join(\"\")}<\/div><p class=\"mut small\" style=\"margin-top:8px\">${D.streak > 1 ? `${D.streak} weeks in a row. ` : \"\"}Any 3 days count, also runs.<\/p>\n<h2>${MONTH[+D.today.slice(5, 7) - 1]}: ${m} of ${D.goal}<\/h2><div class=\"bar\"><u style=\"width:${Math.min(100, (m / D.goal) * 100)}%\"><\/u><\/div><\/div>`;\n}\n\nconst exOf = (k) => D.exercises.find((e) => e.k === k), exName = (k) => (exOf(k).hold ? \"seconds of plank\" : exOf(k).n);\nfunction chal() {\n  const h = D.ch, won = h.log.find((x) => x.ok), wait = h.log.find((x) => x.wait), skip = h.log.find((x) => x.skip), box = (x) => `<div class=\"card ch\">${x}<\/div>`;\n  if (D.rest) return \"\";\n  if (!h.on) return D.set.challenges ? \"\" : `<div class=\"card\"><h3>Challenges are off<\/h3><p class=\"mut\">You turned them off. They stay off until you want them.<\/p><button class=\"btn big\" ${A({ a: \"set\", k: \"challenges\", v: true })}>Turn them on<\/button><\/div>`;\n  if (won) return `<div class=\"card\"><div class=\"small\" style=\"color:var(--mint)\">Challenge done<\/div><h3>${esc(cap(won.what))}<\/h3><\/div>`;\n  if (wait) return `<div class=\"card\"><h3>${esc(cap(wait.what))}<\/h3><p class=\"mut\">Perfecto will take a look, then you get the XP.<\/p><\/div>`;\n  if (h.now && h.now.acc) {\n    const x = h.now, hold = exOf(x.ex).hold;\n    if (!start) start = Date.now() - Math.max(0, Math.min(36e5, Date.now() - x.acc));\n    if (x.mode === \"count\" && !hold) return box(`<h3>${cap(exName(x.ex))}<\/h3><div class=\"c\" style=\"font-weight:800;font-size:88px;line-height:1;text-align:center\">${x.done || 0}<span style=\"font-size:40px\"> of ${x.n}<\/span><\/div><p class=\"mut\" style=\"text-align:center\">Phone on the floor. Tap after every 5.<\/p><button class=\"btn go big\" ${A({ a: \"ch-five\" })}>5 more done<\/button><button class=\"btn big\" ${A({ a: \"ch-skip\" })}>Stop<\/button>`);\n    return box(`<h3>${x.n} ${exName(x.ex)}<\/h3><div class=\"c\" id=\"clock\" data-n=\"${hold ? x.n : 0}\" style=\"font-weight:800;font-size:88px;line-height:1.05;text-align:center\">0:00<\/div><button class=\"btn go big\" ${A({ a: \"ch-done\" })}>Done<\/button><button class=\"btn big\" ${A({ a: \"ch-skip\" })}>Stop<\/button>`);\n  }\n  start = 0;\n  if (skip && !h.now) return `<div class=\"card\"><h3>No challenge today<\/h3><p class=\"mut\">That's fine. You lost nothing.<\/p><button class=\"btn big\" ${A({ a: \"ch-unskip\" })}>Do one anyway<\/button><\/div>`;\n  if (!C) C = { ex: h.now ? h.now.ex : D.todayEx, n: h.now ? h.now.n : exOf(D.todayEx).n0 };\n  return box(`<div style=\"display:flex;justify-content:space-between;align-items:baseline;gap:8px\"><h3>${h.now ? `Sudden challenge${h.now.from ? ` from ${esc(h.now.from)}` : \"\"}` : \"Want a quick challenge?\"}<\/h3><\/div><p class=\"mut\">+40 XP, +50 coins. You choose what and how many.<\/p><div class=\"chips\" style=\"margin:12px 0\">${D.exercises.map((e) => `<button class=\"chip ${e.k === C.ex ? \"on\" : \"\"}\" data-ex=\"${e.k}\">${cap(e.n)}<\/button>`).join(\"\")}<\/div>\n<div class=\"step\"><button data-n=\"-5\" aria-label=\"5 fewer\">−<\/button><b>${C.n}<\/b><button data-n=\"5\" aria-label=\"5 more\">+<\/button><\/div><p class=\"mut\" style=\"text-align:center\">${exName(C.ex)}<\/p><button class=\"btn go big\" ${A({ a: \"ch-start\", ex: C.ex, n: C.n })}>Start<\/button><button class=\"btn big\" ${A({ a: \"ch-skip\", day: true })}>Not today<\/button>`);\n}\n\n// ----- crystal -----\nfunction crystal() {\n  const s = { ...D.stats }; for (const k of STATS) s[k] += (PTS[k] || 0) - (D.pts[k] || 0);\n  const vals = shape(s), L = { kind: TRY ? TRY.kind : D.look.kind, col: TRY ? TRY.col : D.look.col, vals, gold: D.look.gold }, T = tips(L.kind, vals), at = (v) => 50 + (v / 1.05) * 41;\n  const labs = STATS.map((k, i) => { const [x, y] = T[i], X = at(x), Y = at(y), up = D.stats[k] - D.was[k] ; const st = i === 0 ? `left:${X}%;top:${Math.max(0, Y - 14)}%;transform:translateX(-50%);text-align:center` : i === 1 || i === 2 ? `right:0;top:${Math.min(88, Y - (i === 1 ? 10 : -1))}%;text-align:right` : `left:0;top:${Math.min(88, Y - (i === 4 ? 10 : -1))}%`; return `<div style=\"${st}\">${k}<b>${s[k]}${up > 0 && !changed() ? `<i>+${up}<\/i>` : \"\"}<\/b><\/div>`; }).join(\"\");\n  const old = D.wasVals && !TRY && !changed() && L.kind !== \"crown\" ? `<svg viewBox=\"-1.05 -1.05 2.1 2.1\"><path d=\"M${tips(L.kind, D.wasVals).map((p) => p.map((q) => q.toFixed(3)).join(\",\")).join(\"L\")}Z\" fill=\"none\" stroke=\"#fff\" stroke-width=\".014\" stroke-linejoin=\"round\"/><\/svg>` : \"\";\n  const used = Object.values(PTS).reduce((a, b) => a + b, 0), have = 3 * (D.level - 1), next = D.rewards.find((r) => D.stats.Discipline < r.at);\n  const t = TRY && D.types.find((x) => x.k === TRY.kind), c = TRY && D.colours.find((x) => x.k === TRY.col), mine = TRY && TRY.kind === D.look.kind && TRY.col === D.look.col;\n  let dock = \"\";\n  if (TRY && !mine) {\n    const short = c.p - D.coins, no = !t.open ? `${t.n} opens at level ${t.lv}` : !c.own && c.lv ? `${c.n} opens at level ${c.lv}` : !c.own && short > 0 ? `${num(short)} more coins, about ${pl(Math.ceil(short / 100), \"workout\")}` : \"\";\n    dock = `<div class=\"dock\"><b class=\"c\" style=\"font-weight:700;font-size:23px\">${c.n} ${t.n}<\/b><div class=\"mut small\">${no || (c.own ? \"Yours to wear\" : `${num(c.p)} coins, ${num(D.coins - c.p)} left after`)}<\/div><div class=\"two\">${no ? \"\" : c.own ? `<button class=\"btn go\" ${A({ a: \"wear\", kind: TRY.kind, col: TRY.col })}>Wear it<\/button>` : `<button class=\"btn go\" ${A({ a: \"buy\", col: TRY.col, kind: TRY.kind })}>Buy for ${num(c.p)}<\/button>`}<button class=\"btn\" data-mine>Back to mine<\/button><\/div><\/div>`;\n  }\n  return `<div class=\"top\" style=\"--hue:${HUE[L.col]};background:radial-gradient(circle 290px at 50% 220px,var(--hue),var(--bg))\"><div class=\"wrap\"><div style=\"display:flex;justify-content:space-between;align-items:baseline\"><h1>${TRY && !mine ? \"Trying on\" : esc(D.me.name)}<\/h1><span class=\"gold\" style=\"font-weight:600\">${esc(D.title) || `Level ${D.level}`}<\/span><\/div><div class=\"gem\" style=\"margin-top:14px\">${gem(L, 420)}${old}${labs}<\/div>${old ? `<p class=\"mut small\" style=\"text-align:center\">White line: you 30 days ago<\/p>` : \"\"}<\/div><\/div>\n<div class=\"wrap\">${have ? `<h2>${have - used ? `${pl(have - used, \"point\")} to spend` : \"Your points\"}<\/h2><p class=\"mut small\" style=\"margin:-4px 0 8px\">Move them any time, it's free. Discipline is only earned.<\/p><div class=\"card\">${STATS.slice(1).map((k) => `<div class=\"row\" style=\"padding:8px 0\"><div><b>${k}<\/b><span>${PTS[k] || 0} of your points<\/span><\/div><div class=\"step\" style=\"flex:0 0 auto\"><button data-pt=\"${k},-1\" aria-label=\"Take one from ${k}\" ${PTS[k] ? \"\" : \"disabled style='opacity:.35'\"}>−<\/button><button data-pt=\"${k},1\" aria-label=\"Add one to ${k}\" ${used < have ? \"\" : \"disabled style='opacity:.35'\"}>+<\/button><\/div><\/div>`).join(\"\")}${changed() ? `<div class=\"two\"><button class=\"btn go\" ${A({ a: \"pts\", pts: PTS })}>Save<\/button><button class=\"btn\" data-ptback>Cancel<\/button><\/div>` : used ? `<button class=\"btn thin\" style=\"margin-top:10px\" data-ptzero>Take all points back<\/button>` : \"\"}<\/div>` : \"\"}\n<h2>Type<\/h2><div class=\"tiles f\">${D.types.map((x) => `<button class=\"tile ${L.kind === x.k ? \"on\" : \"\"}\" data-kind=\"${x.k}\">${gem({ ...D.look, kind: x.k, gold: 0 }, 130)}${x.n}<span>${x.open ? \"Yours\" : `Level ${x.lv}`}<\/span><\/button>`).join(\"\")}<\/div>\n<h2>Colour<\/h2><p class=\"mut small\" style=\"margin:-4px 0 10px\">Tap any to try it on. Nothing is bought until you say so.<\/p><div class=\"tiles\">${D.colours.map((x) => `<button class=\"tile ${L.col === x.k ? \"on\" : \"\"}\" data-col=\"${x.k}\">${gem({ ...D.look, col: x.k, gold: 0 }, 150)}${x.n}<span>${x.own ? \"Yours\" : x.lv ? `Level ${x.lv}` : num(x.p)}<\/span><\/button>`).join(\"\")}<\/div>${dock}\n<h2>Discipline ${D.stats.Discipline}<\/h2><p class=\"mut small\" style=\"margin:-4px 0 8px\">${next ? `${next.at - D.stats.Discipline} more to ${next.n}. ` : \"You have every reward. \"}It grows when you show up.<\/p><div class=\"card\">${D.rewards.map((r) => `<div class=\"row\"><div><b class=\"${D.stats.Discipline >= r.at ? \"gold\" : \"\"}\">${r.at}: ${r.n}<\/b><span>${esc(r.text)}<\/span><\/div>${D.stats.Discipline >= r.at ? \"✓\" : \"\"}<\/div>`).join(\"\")}${D.dbl ? `<button class=\"btn go big\" ${A({ a: \"dbl\" })}>Use this month's double XP today<\/button>` : \"\"}<\/div><\/div>`;\n}\nconst changed = () => STATS.some((k) => (PTS[k] || 0) !== (D.pts[k] || 0));\n\n// ----- progress -----\nfunction progress() {\n  if (!month) month = D.today.slice(0, 7);\n  const [y, m] = month.split(\"-\").map(Number), lead = (wd(`${month}-01`) + 6) % 7, len = new Date(Date.UTC(y, m, 0)).getUTCDate(), low = add(D.today, -30);\n  let cells = [\"Mon\", \"Tue\", \"Wed\", \"Thu\", \"Fri\", \"Sat\", \"Sun\"].map((x) => `<em>${x}<\/em>`).join(\"\") + \"<i><\/i>\".repeat(lead), n = 0, mins = 0;\n  for (let i = 1; i <= len; i++) { const d = `${month}-${String(i).padStart(2, \"0\")}`, x = D.days[d], r = D.runs.find((q) => q.date === d), g = x && x.type === \"gym\"; if (g) { n++; mins += x.minutes; } const body = `<b>${i}<\/b>${g ? x.muscles.slice(0, 2).map((z) => esc(z).slice(0, 9)).join(\"<br>\") || \"Gym\" : r ? (r.km ? `${r.km} km` : \"Cardio\") : x ? \"Rest\" : \"\"}`, cls = `${g ? \"y\" : r ? \"r\" : \"\"} ${d === D.today ? \"t\" : \"\"}`; cells += d > D.today ? `<u>${body}<\/u>` : `<button class=\"${cls}\" data-day=\"${d}\" aria-label=\"${when(d)}\">${body}<\/button>`; }\n  const km = Math.round(D.runs.filter((r) => r.date.startsWith(month)).reduce((a, r) => a + r.km, 0) * 10) / 10, go = (k) => new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7);\n  return `<div class=\"wrap\"><div style=\"display:flex;align-items:center;justify-content:space-between;gap:8px\"><button class=\"btn\" data-m=\"${go(-1)}\" aria-label=\"Month before\">‹<\/button><h1>${MONTH[m - 1]} ${y}<\/h1><button class=\"btn\" data-m=\"${go(1)}\" aria-label=\"Next month\" ${month >= D.today.slice(0, 7) ? \"disabled\" : \"\"}>›<\/button><\/div>\n<div style=\"margin:16px 0 8px;display:flex;justify-content:space-between\"><b class=\"c\" style=\"font-size:25px\">${n} of ${D.goal} workouts<\/b><span class=\"mut\">${[mins ? time(mins) : \"\", km ? `${km} km` : \"\"].filter(Boolean).join(\", \")}<\/span><\/div><div class=\"bar\" style=\"margin-bottom:14px\"><u style=\"width:${Math.min(100, (n / D.goal) * 100)}%\"><\/u><\/div><div class=\"cal\">${cells}<\/div><p class=\"mut small\" style=\"margin-top:8px\">Tap a day to change it. You can change the last 30 days.<\/p>\n<h2>${D.today.slice(0, 4)}: ${D.year.n} of ${D.year.of}<\/h2><div class=\"bar\"><u style=\"width:${Math.min(100, (D.year.n / D.year.of) * 100)}%\"><\/u><\/div><p class=\"mut small\" style=\"margin-top:8px\">${num(D.all)} workouts in total<\/p>\n<h2>Records<\/h2><div class=\"card\">${D.prs.length ? D.prs.sort((a, b) => b.kg - a.kg).map((r) => `<div class=\"row\"><div><b>${esc(cap(r.n))}<\/b><span>${/^\\d/.test(r.date) ? nice(r.date) : esc(r.date || \"\")}<\/span><\/div><b class=\"c gold\" style=\"font-size:24px\">${r.kg} kg x ${r.reps}<\/b><\/div>`).join(\"\") : `<p class=\"mut\">Your best lifts show up here.<\/p>`}<button class=\"btn big\" data-lift>Add a lift<\/button><\/div>\n${D.lifts.length ? `<h2>Last lifts<\/h2><div class=\"card\">${[...D.lifts].reverse().slice(0, 6).map((l) => `<div class=\"row\"><div><b>${esc(cap(l.name))} ${l.kg} kg x ${l.reps}<\/b><span>${when(l.date)}<\/span><\/div><button class=\"btn thin\" ${A({ a: \"dellift\", i: l.i })}>Remove<\/button><\/div>`).join(\"\")}<\/div>` : \"\"}\n${D.runOn ? `<h2>Runs and cardio<\/h2><div class=\"card\">${[...D.runs].reverse().slice(0, 6).map((r) => `<div class=\"row\"><div><b>${r.km ? `${r.km} km` : \"Cardio\"}, ${time(r.min)}<\/b><span>${when(r.date)}${r.km ? `, ${Math.floor(r.min / r.km)}:${String(Math.floor(((r.min / r.km) % 1) * 60)).padStart(2, \"0\")} per km` : \"\"}<\/span><\/div><button class=\"btn thin\" ${A({ a: \"delrun\", i: r.i })}>Remove<\/button><\/div>`).join(\"\") || `<p class=\"mut\">Run on the street or a treadmill, both count.<\/p>`}<button class=\"btn big\" data-run>Add a run<\/button><\/div>` : \"\"}<\/div>`;\n}\n\n// ----- shop -----\nfunction shop() {\n  if (!D.shop) return `<div class=\"wrap\"><h1>Shop<\/h1><p class=\"mut\" style=\"margin-top:12px\">The shop is closed for you right now.<\/p><\/div>`;\n  const g = D.reward, on = g ? Math.min(30, Math.floor((30 * D.coins) / g.price)) : 0, short = D.price.shield - D.coins;\n  return `<div class=\"wrap\"><div style=\"display:flex;justify-content:space-between;align-items:baseline\"><h1>Shop<\/h1><b class=\"c gold\" style=\"font-size:30px\">${num(D.coins)} coins<\/b><\/div><p class=\"mut\" style=\"margin-top:8px\">A workout or run pays 100, a challenge pays 50. XP is never for sale.<\/p>\n${D.undo.length ? `<div class=\"card\" style=\"margin-top:16px\"><h3>Changed your mind?<\/h3><p class=\"mut small\">You can undo a purchase for one day.<\/p>${D.undo.map((u) => `<div class=\"row\"><div><b>${esc(u.what)}<\/b><span>${num(u.n)} coins<\/span><\/div><button class=\"btn\" ${A({ a: \"unbuy\", id: u.id })}>Give back<\/button><\/div>`).join(\"\")}<\/div>` : \"\"}\n<h2>Crystal colours<\/h2><div class=\"tiles\">${D.colours.filter((c) => !c.own).slice(0, 8).map((c) => `<button class=\"tile\" data-col=\"${c.k}\">${gem({ ...D.look, col: c.k, gold: 0 }, 150)}${c.n}<span>${c.lv ? `Level ${c.lv}` : num(c.p)}<\/span><\/button>`).join(\"\") || `<p class=\"mut\" style=\"grid-column:1/-1\">You own every colour.<\/p>`}<\/div>\n<h2>My own reward<\/h2><div class=\"card\">${g ? `<h3>${esc(g.name)}<\/h3><div class=\"coins\">${Array.from({ length: 30 }, (_, i) => `<i class=\"${i < on ? \"on\" : \"\"}\"><\/i>`).join(\"\")}<\/div><p>${num(Math.min(D.coins, g.price))} of ${num(g.price)} coins${D.coins >= g.price ? \"\" : `, about ${pl(Math.ceil((g.price - D.coins) / 100), \"workout\")} left`}<\/p>${D.coins >= g.price ? `<button class=\"btn go big\" data-claim>I bought it for myself<\/button>` : \"\"}<div class=\"two\"><button class=\"btn\" data-goal>Change<\/button><button class=\"btn\" ${A({ a: \"goal\", name: null })}>Remove<\/button><\/div>` : `<p>Pick something real, like new gloves. When you have the coins, you go and buy it for yourself.<\/p><button class=\"btn go big\" data-goal>Choose my reward<\/button>`}<\/div>\n<h2>Help<\/h2><div class=\"card\"><div class=\"row\"><div><b>Streak shield<\/b><span>Covers one empty week. You have ${D.shields}<\/span><\/div><button class=\"btn ${D.shieldUsed || short > 0 ? \"\" : \"go\"}\" ${A({ a: \"shield\" })} ${D.shieldUsed || short > 0 ? \"disabled\" : \"\"}>${D.shieldUsed ? \"Next month\" : num(D.price.shield)}<\/button><\/div><\/div>\n<h2>Challenge a friend<\/h2><div class=\"card\">${D.friends.length ? D.friends.map((f) => `<div class=\"row\"><div><b>${esc(f.name)}<\/b><span>${f.can ? \"Gets a surprise challenge\" : \"Doesn't want challenges now\"}<\/span><\/div><button class=\"btn\" data-sendch=\"${f.id}\" ${f.can && D.coins >= D.price.challenge ? \"\" : \"disabled\"}>${D.price.challenge ? num(D.price.challenge) : \"Free\"}<\/button><\/div>`).join(\"\") : `<p class=\"mut\">Add a friend first.<\/p><button class=\"btn big\" data-t=\"me\">Go to friends<\/button>`}<\/div><\/div>`;\n}\n\n// ----- me -----\nfunction me() {\n  const s = D.set, sw = (k, t, x) => `<div class=\"row\"><div><b>${t}<\/b><span>${x}<\/span><\/div><button class=\"sw ${s[k] ? \"on\" : \"\"}\" role=\"switch\" aria-checked=\"${s[k]}\" aria-label=\"${t}\" ${A({ a: \"set\", k, v: !s[k] })}><\/button><\/div>`;\n  const board = [{ name: \"You\", month: Object.keys(D.days).filter((x) => x.startsWith(D.today.slice(0, 7)) && D.days[x].type === \"gym\").length, me: true, look: D.look, level: D.level }, ...D.friends.filter((f) => f.open)].sort((a, b) => b.month - a.month), hid = D.friends.filter((f) => !f.open);\n  const hours = [[10, 20, \"10 to 20\"], [7, 12, \"Morning\"], [12, 17, \"Daytime\"], [17, 22, \"Evening\"]];\n  return `<div class=\"wrap\"><h1>${esc(D.me.name)}<\/h1>${D.me.admin ? `<button class=\"btn big\" data-admin>Open admin<\/button>` : \"\"}\n<h2>Friends this month<\/h2><div class=\"card\">${board.map((f, i) => `<${f.me ? \"div\" : `button data-friend=\"${f.id}\"`} class=\"row\">${gem(f.look, 130)}<div><b>${i + 1}. ${esc(f.name)}<\/b><span>Level ${f.level}<\/span><\/div><b class=\"c gold\" style=\"font-size:22px\">${pl(f.month, \"workout\")}<\/b><\/${f.me ? \"div\" : \"button\"}>`).join(\"\")}${hid.map((f) => `<button class=\"row\" data-friend=\"${f.id}\">${gem(f.look, 130)}<div><b>${esc(f.name)}<\/b><span>Keeps their training private<\/span><\/div><\/button>`).join(\"\")}<\/div>\n<div class=\"card\"><h3>Add a friend<\/h3><p class=\"mut small\">Your code is <b style=\"color:var(--txt);letter-spacing:.06em\">${esc(D.code)}<\/b>. Send it to them, or type theirs.<\/p><div class=\"two\"><button class=\"btn\" data-copy>Copy my code<\/button><\/div><div style=\"display:flex;gap:8px;margin-top:10px\"><input class=\"in\" id=\"code\" maxlength=\"12\" autocapitalize=\"characters\" autocomplete=\"off\" placeholder=\"Their code\" aria-label=\"Friend's code\" value=\"${esc(drafts.code)}\"><button class=\"btn go\" data-addf>Add<\/button><\/div><\/div>\n<h2>My plan<\/h2><div class=\"card\"><div class=\"mut small\">Workouts a month<\/div><div class=\"step\" style=\"margin:8px 0 16px\"><button data-goalstep=\"-1\" aria-label=\"One fewer\" ${s.goal > 1 ? \"\" : \"disabled\"}>−<\/button><b>${s.goal}<\/b><button data-goalstep=\"1\" aria-label=\"One more\" ${s.goal < 31 ? \"\" : \"disabled\"}>+<\/button><\/div><div class=\"mut small\" style=\"margin-bottom:8px\">My training days. I only remind you on these<\/div><div class=\"chips\">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class=\"chip ${s.gymDays.includes(d) ? \"on\" : \"\"}\" data-gd=\"${d}\" aria-pressed=\"${s.gymDays.includes(d)}\">${DAY[d]}<\/button>`).join(\"\")}<\/div><\/div>\n<h2>Take a break<\/h2><div class=\"card\">${D.rest ? `<p>You're on a break until ${nice(D.rest)}. Your streak is safe.<\/p><button class=\"btn go big\" ${A({ a: \"break\", days: 0 })}>I'm back<\/button>` : `<p>Sick, injured, travelling or just tired? No messages, and your streak stays safe.<\/p><div class=\"chips\" style=\"margin-top:12px\">${[[3, \"3 days\"], [7, \"1 week\"], [14, \"2 weeks\"], [30, \"1 month\"], [90, \"3 months\"]].map(([n, t]) => `<button class=\"chip\" ${A({ a: \"break\", days: n })}>${t}<\/button>`).join(\"\")}<\/div>`}<\/div>\n<h2>Messages I want<\/h2><div class=\"card\">${sw(\"morning\", \"Morning idea\", \"What to train, on your training days\")}${sw(\"nudges\", \"Friend trained\", \"When a friend trains before you\")}${sw(\"weekly\", \"Sunday report\", \"Your week in one message\")}${sw(\"challenges\", \"Sudden challenges\", \"About 5 days a week\")}${s.challenges ? `<div style=\"padding-top:12px\"><div class=\"mut small\" style=\"margin-bottom:8px\">Only between these hours<\/div><div class=\"chips\">${hours.map(([a, b, t]) => `<button class=\"chip ${s.chFrom === a && s.chTo === b ? \"on\" : \"\"}\" ${A({ a: \"set\", k: \"hours\", v: [a, b] })}>${t}<\/button>`).join(\"\")}<\/div><\/div>` : \"\"}<\/div>\n<h2>What others see<\/h2><div class=\"card\">${sw(\"shareDays\", \"Friends see my training\", \"Level, calendar and the friends list\")}${s.shareDays ? sw(\"sharePrs\", \"Friends see my records\", \"Your best lifts\") : \"\"}<p class=\"mut small\" style=\"padding-top:12px\">Perfecto runs the bot. His admin app shows your training days, level, coins and challenge times. It doesn't show your weights, body weight, photos or run distances. Only a lift that looks like a typing mistake shows up there.<\/p><\/div>\n<h2>Ask Perfecto<\/h2><div class=\"card\"><textarea class=\"in\" id=\"ask\" maxlength=\"1000\" aria-label=\"Question\" placeholder=\"A question, an idea or a problem\">${esc(drafts.ask)}<\/textarea><button class=\"btn big\" data-ask>Send<\/button><\/div>\n<h2>My data<\/h2><div class=\"card\"><p class=\"mut\">It belongs to you.<\/p><button class=\"btn big\" ${A({ a: \"export\" })}>Send me everything as a file<\/button>${D.me.admin ? \"\" : `<button class=\"btn bad big\" data-erase>Delete my account<\/button>`}<\/div><\/div>`;\n}\n\n// ----- pop-ups -----\nfunction daySheet(date) {\n  const x = D.days[date], runs = D.runs.filter((r) => r.date === date), lifts = D.lifts.filter((r) => r.date === date), open = date >= add(D.today, -30);\n  const st = { date, muscles: x && x.type === \"gym\" ? [...x.muscles] : [], place: x && x.type === \"gym\" ? x.place : D.place, minutes: x ? x.minutes || \"\" : \"\" };\n  const e = sheet(\"\"); E = st; const box = e.firstChild;\n  const all = [...new Set([...D.muscles, ...st.muscles])], places = [...new Set([...D.places, st.place].filter(Boolean))];\n  E.paint = () => {\n    box.innerHTML = `<h2>${when(date)}<\/h2>${x ? \"\" : `<p class=\"mut\">Nothing saved yet.<\/p>`}${open ? `<h4>What did you train?<\/h4><div class=\"chips\">${all.map((m) => `<button class=\"chip ${st.muscles.includes(m) ? \"on\" : \"\"}\" data-mu=\"${esc(m)}\" aria-pressed=\"${st.muscles.includes(m)}\">${esc(m)}<\/button>`).join(\"\")}<\/div><h4>Where? (optional)<\/h4><div class=\"chips\">${places.map((m) => `<button class=\"chip ${st.place === m ? \"on\" : \"\"}\" data-place=\"${esc(m)}\">${esc(m)}<\/button>`).join(\"\")}<\/div><input class=\"in\" id=\"place\" maxlength=\"30\" style=\"margin-top:8px\" placeholder=\"Another place\" aria-label=\"Another place\" value=\"${places.includes(st.place) ? \"\" : esc(st.place)}\"><h4>Minutes (optional)<\/h4><input class=\"in\" id=\"mins\" inputmode=\"numeric\" maxlength=\"3\" aria-label=\"Minutes\" value=\"${st.minutes || \"\"}\">\n<button class=\"btn go big\" data-saveday>${x && x.type === \"gym\" ? \"Save changes\" : \"Save workout\"}<\/button><div class=\"two\">${x && x.type === \"rest\" ? \"\" : `<button class=\"btn\" data-dayact=\"rest\">Rest day<\/button>`}${x ? `<button class=\"btn\" data-dayact=\"clear\">Clear this day<\/button>` : \"\"}<button class=\"btn thin\" data-close>Close<\/button><\/div>` : `<p style=\"margin:10px 0\">${x ? (x.type === \"gym\" ? esc(x.muscles.join(\", \") || \"Workout\") : \"Rest day\") : \"\"}<\/p><p class=\"mut small\">Only the last 30 days can be changed.<\/p><button class=\"btn big\" data-close>Close<\/button>`}\n${runs.map((r) => `<div class=\"row\"><div><b>${r.km ? `${r.km} km` : \"Cardio\"}, ${time(r.min)}<\/b><\/div><button class=\"btn thin\" ${A({ a: \"delrun\", i: r.i })}>Remove<\/button><\/div>`).join(\"\")}${lifts.map((l) => `<div class=\"row\"><div><b>${esc(cap(l.name))} ${l.kg} kg x ${l.reps}<\/b><\/div><button class=\"btn thin\" ${A({ a: \"dellift\", i: l.i })}>Remove<\/button><\/div>`).join(\"\")}`;\n  };\n  E.paint();\n}\nconst dates = (d) => `<h4>When?<\/h4><div class=\"chips\">${[0, 1, 2].map((n) => { const x = add(D.today, -n); return `<button class=\"chip ${d === x ? \"on\" : \"\"}\" data-date=\"${x}\">${when(x)}<\/button>`; }).join(\"\")}<\/div>`;\nfunction runSheet() { const e = sheet(\"\"); E = { date: D.today, km: \"\", min: \"\" }; E.paint = () => { e.firstChild.innerHTML = `<h2>Add a run<\/h2><p class=\"mut\">For a treadmill, bike or other cardio, the minutes are enough.<\/p><h4>Kilometres (optional)<\/h4><input class=\"in\" id=\"km\" inputmode=\"decimal\" maxlength=\"6\" placeholder=\"5\" aria-label=\"Kilometres\" value=\"${esc(E.km)}\"><h4>Minutes<\/h4><input class=\"in\" id=\"rmin\" inputmode=\"decimal\" maxlength=\"6\" placeholder=\"28\" aria-label=\"Minutes\" value=\"${esc(E.min)}\">${dates(E.date)}<button class=\"btn go big\" data-saverun>Save run<\/button><button class=\"btn big thin\" data-close>Close<\/button>`; }; E.paint(); }\nfunction liftSheet() { const last = D.lifts[D.lifts.length - 1], names = [...new Set([...D.lifts].reverse().map((l) => l.name).concat(D.prs.map((p) => p.n), [\"bench\", \"squat\", \"deadlift\"]))].slice(0, 7), e = sheet(\"\"); const was = (n) => [...D.lifts].reverse().find((l) => l.name === n); E = { date: D.today, name: last ? last.name : \"bench\", kg: last ? last.kg : 20, reps: last ? last.reps : 8, was };\n  E.paint = () => { const w = was(E.name); e.firstChild.innerHTML = `<h2>Add a lift<\/h2><div class=\"chips\" style=\"margin-top:12px\">${names.map((n) => `<button class=\"chip ${E.name === n ? \"on\" : \"\"}\" data-ln=\"${esc(n)}\">${esc(cap(n))}<\/button>`).join(\"\")}<\/div><input class=\"in\" id=\"lname\" maxlength=\"30\" style=\"margin-top:8px\" placeholder=\"Another lift\" aria-label=\"Another lift\" value=\"${names.includes(E.name) ? \"\" : esc(E.name)}\">${w ? `<p class=\"mut small\" style=\"margin-top:8px\">Last time: ${w.kg} kg x ${w.reps}<\/p>` : \"\"}<h4>Weight in kg<\/h4><div class=\"step\"><button data-kg=\"-2.5\" aria-label=\"2.5 kg less\">−<\/button><input class=\"in c\" id=\"lkg\" inputmode=\"decimal\" aria-label=\"Weight in kg\" style=\"text-align:center;font-weight:800;font-size:34px\" value=\"${E.kg}\"><button data-kg=\"2.5\" aria-label=\"2.5 kg more\">+<\/button><\/div><h4>Reps<\/h4><div class=\"step\"><button data-reps=\"-1\" aria-label=\"One rep less\">−<\/button><input class=\"in c\" id=\"lreps\" inputmode=\"numeric\" aria-label=\"Reps\" style=\"text-align:center;font-weight:800;font-size:34px\" value=\"${E.reps}\"><button data-reps=\"1\" aria-label=\"One rep more\">+<\/button><\/div>${dates(E.date)}<button class=\"btn go big\" data-savelift>Save lift<\/button><button class=\"btn big thin\" data-close>Close<\/button>`; }; E.paint(); }\nfunction friendSheet(id) { const f = D.friends.find((x) => x.id === id), ym = D.today.slice(0, 7); sheet(`<div style=\"display:flex;align-items:center;gap:12px\"><div style=\"flex:1\"><h2>${esc(f.name)}<\/h2><p class=\"mut\">${f.open ? `Level ${f.level}, ${pl(f.month, \"workout\")} this month` : \"Keeps their training private\"}<\/p><\/div>${gem(f.look, 170, 'style=\"width:92px;height:92px\"')}<\/div>${f.open && f.days.length ? `<h4>Trained in ${MONTH[+ym.slice(5) - 1]}<\/h4><p>${f.days.map((d) => +d.slice(8)).join(\", \")}<\/p>` : \"\"}${f.prs.length ? `<h4>Records<\/h4>${f.prs.map((p) => `<div>${esc(cap(p.n))}: ${p.kg} kg x ${p.reps}<\/div>`).join(\"\")}` : \"\"}<button class=\"btn big\" data-delf=\"${id}\">Remove friend<\/button><button class=\"btn big thin\" data-close>Close<\/button>`); }\nfunction sure(title, text, yes, act, bad) { const e = sheet(`<h2>${esc(title)}<\/h2><p class=\"mut\">${esc(text)}<\/p><button class=\"btn big ${bad ? \"bad\" : \"go\"}\" data-yes>${esc(yes)}<\/button><button class=\"btn big thin\" data-close>Cancel<\/button>`); e.querySelector(\"[data-yes]\").onclick = (x) => { x.stopPropagation(); close(); act(); }; }\n\n// ----- draw and taps -----\nconst ICON = { today: '<path d=\"M12 3l8 9-8 9-8-9z\"/><path d=\"M9 12l2.500 2.500L15.500 10\"/>', crystal: '<path d=\"M7 4h10l4 6-9 11L3 10z\"/><path d=\"M3 10h18M9 10l3 11 3-11-3-6z\"/>', progress: '<path d=\"M4 6h16v14H4zM4 10.500h16M8.500 3v4M15.500 3v4\"/>', shop: '<path d=\"M4 8h16l-1.200 12H5.200zM8.500 8V6.500a3.500 3.500 0 017 0V8\"/>', me: '<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4.500 20.500c.7-4.300 3.600-6.500 7.500-6.500s6.800 2.200 7.500 6.500\"/>' };\nlet last = \"\";\nfunction draw(keep) {\n  const y = scrollY, f = document.activeElement && document.activeElement.id;\n  document.documentElement.style.setProperty(\"--hue\", HUE[D.look.col]);\n  $(\"#app\").innerHTML = ({ today, crystal, progress, shop, me })[tab]() + `<nav class=\"tabs\"><div>${[[\"today\", \"Today\"], [\"crystal\", \"Crystal\"], [\"progress\", \"Progress\"], [\"shop\", \"Shop\"], [\"me\", \"Me\"]].map(([k, t]) => `<button class=\"${tab === k ? \"on\" : \"\"}\" data-t=\"${k}\" ${tab === k ? 'aria-current=\"page\"' : \"\"}><svg viewBox=\"0 0 24 24\">${ICON[k]}<\/svg>${t}<\/button>`).join(\"\")}<\/div><\/nav>`;\n  scrollTo(0, keep || last === tab ? y : 0); last = tab; if (f && $(\"#\" + f)) $(\"#\" + f).focus({ preventScroll: true });\n  tick(); bb(); setTimeout(work, 24);\n}\nfunction tick() { const c = $(\"#clock\"); if (!c || !start) return; const s = Math.max(0, Math.floor((Date.now() - start) / 1000)), n = +c.dataset.n, v = n ? Math.max(0, n - s) : s; c.textContent = `${Math.floor(v / 60)}:${String(v % 60).padStart(2, \"0\")}`; }\nsetInterval(tick, 500);\nfunction back() { if ($(\".shade\")) return close(); if (TRY) { TRY = null; return draw(true); } tab = \"today\"; draw(); }\nconst val = (q) => ($(q) ? $(q).value.trim().replace(\",\", \".\") : \"\");\n\ndocument.addEventListener(\"input\", (e) => {\n  const t = e.target;\n  if (t.id === \"ask\" || t.id === \"code\") drafts[t.id] = t.value;\n  if (!E) return;\n  if (t.id === \"place\") { E.place = t.value; $$(\"[data-place].on\").forEach((x) => x.classList.remove(\"on\")); }\n  if (t.id === \"mins\") E.minutes = t.value.replace(/\\D/g, \"\");\n  if (t.id === \"km\") E.km = t.value; if (t.id === \"rmin\") E.min = t.value;\n  if (t.id === \"lname\") { E.name = t.value; $$(\"[data-ln].on\").forEach((x) => x.classList.remove(\"on\")); }\n  if (t.id === \"lkg\") E.kg = t.value; if (t.id === \"lreps\") E.reps = t.value;\n});\ndocument.addEventListener(\"click\", async (e) => {\n  if (e.target.classList.contains(\"shade\")) return close();\n  const b = e.target.closest(\"button\"); if (!b || b.disabled || busy || !D) return; const d = b.dataset;\n  if (\"close\" in d) return close();\n  if (d.a) { const act = JSON.parse(d.a); if ($(\".shade\")) close(); $$(\".toast\").forEach((x) => x.remove()); if (act.a === \"ch-start\") start = 0; const r = await call(act); if (!r) return; if (act.a === \"ch-start\") C = null; if (r.fast !== undefined) return fast(r.fast); if ((act.a === \"wear\" || act.a === \"buy\") && !r.error) { TRY = null; draw(true); } return; }\n  if (d.t) { close(); TRY = null; PTS = { ...D.pts }; tab = d.t; return draw(); }\n  if (d.day) return daySheet(d.day);\n  if (\"run\" in d) return runSheet();\n  if (\"lift\" in d) return liftSheet();\n  if (E && d.mu) { E.muscles = E.muscles.includes(d.mu) ? E.muscles.filter((x) => x !== d.mu) : [...E.muscles, d.mu]; return E.paint(); }\n  if (E && d.place) { E.place = E.place === d.place ? \"\" : d.place; return E.paint(); }\n  if (E && d.date) { E.date = d.date; return E.paint(); }\n  if (E && d.ln) { E.name = d.ln; const w = E.was(d.ln); if (w) { E.kg = w.kg; E.reps = w.reps; } return E.paint(); }\n  if (E && d.kg) { E.kg = Math.max(0, Math.round(((+String(E.kg).replace(\",\", \".\") || 0) + +d.kg) * 100) / 100); return E.paint(); }\n  if (E && d.reps) { E.reps = Math.max(1, (+E.reps || 0) + +d.reps); return E.paint(); }\n  if (\"saveday\" in d) { const x = E; close(); return call({ a: \"day\", date: x.date, info: { type: \"gym\", muscles: x.muscles, place: x.place, minutes: +x.minutes || 0 } }); }\n  if (d.dayact) { const x = E.date; close(); return call({ a: \"day\", date: x, info: d.dayact === \"rest\" ? { type: \"rest\" } : null }); }\n  if (\"saverun\" in d) { const x = { a: \"run\", km: val(\"#km\"), min: val(\"#rmin\"), date: E.date }; if (!(+x.min > 0)) return toast(\"Write the minutes.\", null, true); const r = await call(x); if (r && !r.error) $$(\".shade\").forEach((q) => q.remove()); return; }\n  if (\"savelift\" in d) { const x = { a: \"lift\", name: E.name, kg: val(\"#lkg\"), reps: val(\"#lreps\"), date: E.date }, r = await call(x); if (r && !r.error) $$(\".shade\").forEach((q) => q.remove()); return; }\n  if (d.ex) { C = { ex: d.ex, n: exOf(d.ex).n0 }; return draw(true); }\n  if (d.n && C) { const h = exOf(C.ex).hold; C.n = Math.min(h ? 300 : 100, Math.max(h ? 10 : 5, C.n + +d.n)); return draw(true); }\n  if (d.pt) { const [k, v] = d.pt.split(\",\"); PTS[k] = Math.max(0, (PTS[k] || 0) + +v); return draw(true); }\n  if (\"ptback\" in d) { PTS = { ...D.pts }; return draw(true); }\n  if (\"ptzero\" in d) { PTS = {}; return draw(true); }\n  if (d.kind || d.col) { $$(\".toast\").forEach((x) => x.remove()); TRY = { kind: d.kind || (TRY ? TRY.kind : D.look.kind), col: d.col || (TRY ? TRY.col : D.look.col) }; const jump = tab !== \"crystal\"; tab = \"crystal\"; return draw(!jump); }\n  if (\"mine\" in d) { TRY = null; return draw(true); }\n  if (d.m) { month = d.m; return draw(true); }\n  if (\"goal\" in d) { const g = D.reward; const s = sheet(`<h2>My own reward<\/h2><p class=\"mut\">Something real you'll buy for yourself. A workout is 100 coins.<\/p><h4>What is it?<\/h4><input class=\"in\" id=\"rn\" maxlength=\"40\" placeholder=\"New lifting gloves\" aria-label=\"Reward\" value=\"${g ? esc(g.name) : \"\"}\"><h4>Price in coins<\/h4><input class=\"in\" id=\"rp\" inputmode=\"numeric\" maxlength=\"6\" placeholder=\"3000\" aria-label=\"Price in coins\" value=\"${g ? g.price : \"\"}\"><button class=\"btn go big\" data-savegoal>Save<\/button><button class=\"btn big thin\" data-close>Close<\/button>`); return s; }\n  if (\"savegoal\" in d) { const r = await call({ a: \"goal\", name: $(\"#rn\").value, price: $(\"#rp\").value.replace(/\\D/g, \"\") }); if (r && !r.error) $$(\".shade\").forEach((q) => q.remove()); return; }\n  if (\"claim\" in d) return sure(\"Did you buy it?\", `${D.reward.name} for ${num(D.reward.price)} coins. This one can't be undone.`, \"Yes, I bought it\", () => call({ a: \"claim\" }));\n  if (d.sendch) { const f = D.friends.find((x) => x.id === +d.sendch); return sure(`Challenge ${f.name}?`, `${D.price.challenge ? `${num(D.price.challenge)} coins, ${num(D.coins - D.price.challenge)} left after.` : \"It's free for you.\"} They get it right away, so it can't be undone. They can always skip it.`, \"Send challenge\", () => call({ a: \"sendch\", id: f.id })); }\n  if (d.friend) return friendSheet(+d.friend);\n  if (d.delf) { const f = D.friends.find((x) => x.id === +d.delf); return sure(`Remove ${f.name}?`, \"You both stop seeing each other's training. They don't get a message. You can add each other again with a code.\", \"Remove friend\", () => call({ a: \"delfriend\", id: f.id }), true); }\n  if (\"copy\" in d) { try { await navigator.clipboard.writeText(D.code); toast(\"Code copied\"); } catch { toast(`Your code is ${D.code}`); } return; }\n  if (\"addf\" in d) { const r = await call({ a: \"addfriend\", code: drafts.code }); if (r && !r.error) { drafts.code = \"\"; draw(true); } return; }\n  if (d.goalstep) { D.set.goal = D.goal = Math.min(31, Math.max(1, D.set.goal + +d.goalstep)); draw(true); return soon({ a: \"set\", k: \"goal\", v: D.set.goal }); }\n  if (d.gd) { const n = +d.gd, s = D.set.gymDays; D.set.gymDays = s.includes(n) ? s.filter((x) => x !== n) : [...s, n]; draw(true); return soon({ a: \"set\", k: \"gymDays\", v: D.set.gymDays }); }\n  if (\"ask\" in d) { if (!drafts.ask.trim()) return toast(\"Write something first.\", null, true); const r = await call({ a: \"ask\", text: drafts.ask }); if (r && !r.error) { drafts.ask = \"\"; draw(true); } return; }\n  if (\"admin\" in d) { location.href = \"app\" + location.hash; return; }\n  if (\"erase\" in d) { sheet(`<h2>Delete my account<\/h2><p class=\"mut\">This removes your workouts, records, runs, photos list, friends, level and coins. It can't be undone.<\/p><p style=\"margin-top:10px\">Only tired of messages? <b>Take a break<\/b> keeps everything.<\/p><button class=\"btn big\" ${A({ a: \"export\" })}>First send me my data<\/button><h4>Type DELETE to confirm<\/h4><input class=\"in\" id=\"word\" autocomplete=\"off\" autocapitalize=\"characters\" aria-label=\"Type DELETE\"><button class=\"btn bad big\" data-reallyerase>Delete everything<\/button><button class=\"btn big thin\" data-close>Keep my account<\/button>`); return; }\n  if (\"reallyerase\" in d) { const w = $(\"#word\").value.trim(); if (w !== \"DELETE\") return toast(\"Type DELETE to confirm.\", null, true); return call({ a: \"erase\", word: w }); }\n});\nfunction fast(sec) { const n = D.ch.now; sheet(`<h2>${n.n} ${exName(n.ex)} in ${pl(sec, \"second\")}?<\/h2><p class=\"mut\">That's very fast. What happened?<\/p><button class=\"btn go big\" ${A({ a: \"ch-start\", ex: n.ex, n: n.n, count: true })}>Not yet, let me do them now<\/button><button class=\"btn big\" ${A({ a: \"ch-first\" })}>I did them before I tapped<\/button><button class=\"btn big thin\" ${A({ a: \"ch-skip\" })}>Stop<\/button>`); }\nif (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor(\"#071311\"); tg.setBackgroundColor(\"#071311\"); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {} tg.BackButton && tg.BackButton.onClick(back); }\ncall({ a: \"home\" });\n<\/script><\/body><\/html>\n";
+
 // The admin app page (readable copy: gym_admin_app.html).
-const APP_HTML = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<title>Gym admin<\/title>\n<script src=\"https://telegram.org/js/telegram-web-app.js\"><\/script>\n<link href=\"https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:wght@400;500;600&display=swap\" rel=\"stylesheet\">\n<style>\n:root{--ink:#0B2A22;--mut:#4C6A60;--bg:#EDF3EE;--card:#fff;--line:#CFDDD4;--green:#177A5C;--deep:#071311;--gold:#F2C14E;--red:#B5371B;--soft:#DCE7E0;--bot:max(var(--tg-safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px))}\n*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}\nhtml,body{background:var(--bg)}body{color:var(--ink);font:400 17px/1.4 'Saira Semi Condensed',system-ui,sans-serif;padding-bottom:calc(84px + var(--bot));min-height:100vh}\nbutton,input,textarea{font:inherit;color:inherit;border:0;background:none;border-radius:0}button{cursor:pointer;text-align:inherit}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--green);outline-offset:2px}\nh1,h2,h3,.c{font-family:'Saira Condensed',system-ui,sans-serif}h1{font-weight:800;font-size:38px;line-height:1}h2{font-weight:700;font-size:24px;line-height:1.1;margin:26px 0 10px}\n.wrap{max-width:560px;margin:0 auto;padding:0 16px}.mut{color:var(--mut)}.small{font-size:15px}\n.hero{background:var(--deep);color:#EEF7F0;padding:calc(20px + var(--tg-content-safe-area-inset-top,0px)) 0 16px}.hero .mut{color:#9CBBAE}\n.wall{display:flex;gap:4px;overflow-x:auto;margin:14px -16px 0;padding:0 12px;scrollbar-width:none}.wall::-webkit-scrollbar{display:none}\n.wall button{flex:0 0 82px;text-align:center;font-size:14px;color:#C2DDD0;position:relative;padding-bottom:4px}.wall img{width:78px;height:78px;display:block;margin:0 auto}.wall .off img{filter:grayscale(1) brightness(.6)}\n.dot{position:absolute;right:12px;top:6px;width:11px;height:11px;border-radius:50%;background:#FF5A36}\n.nums{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-bottom:1px solid var(--line)}.nums button{padding:14px 4px 12px 12px;min-width:0}.nums button+button{border-left:1px solid var(--line)}.nums b{display:block;font:800 36px/1 'Saira Condensed',system-ui,sans-serif}.nums span{font-size:15px;color:var(--mut);white-space:nowrap}\n.row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}.row>div{flex:1;min-width:0}.row b{display:block;font:700 21px/1.15 'Saira Condensed',system-ui,sans-serif}.row span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}.row img{width:54px;height:54px;flex:none}\n.btn{background:var(--green);color:#fff;font-weight:600;border-radius:12px;min-height:44px;padding:9px 16px;text-align:center;white-space:nowrap}.btn.alt{background:var(--soft);color:var(--ink)}.btn.bad{background:#F6D3C8;color:#7A1F0B}.btn.big{display:block;width:100%;min-height:54px;font-size:19px;white-space:normal;margin-top:14px}.btn:disabled{background:var(--soft);color:#5F7A70}\n.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:var(--card);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:8px 13px;font-weight:500}.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}\n.chip i{display:inline-block;width:14px;height:14px;transform:rotate(45deg);margin:0 9px 0 3px;vertical-align:-1px}\n.in{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;min-height:48px;font-size:17px}textarea.in{min-height:88px;resize:vertical;display:block}\n.bars{display:grid;grid-template-columns:repeat(14,1fr);gap:5px;align-items:end;height:110px}.bars div{text-align:center;font-size:12px;color:var(--mut)}.bars u{display:block;border-radius:5px;background:#A9CDBC;margin-bottom:4px}.bars .w u{background:var(--green)}.bars .t u{background:#E0A526}.bars b{font:700 16px/1.1 'Saira Condensed',sans-serif;color:var(--ink);display:block}\n.sw{position:relative;flex:none;width:52px;height:32px;border-radius:16px;background:#B4C6BC;transition:background .15s}.sw:after{content:\"\";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}.sw.on{background:var(--green)}.sw.on:after{transform:translateX(20px)}\n.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.cal em{font-style:normal;font-size:13px;color:var(--mut)}.cal button,.cal u{display:block;text-decoration:none;font:600 17px/40px 'Saira Condensed',sans-serif;height:40px;border-radius:8px;background:var(--soft);color:#5F7A70;text-align:center;width:100%}.cal .y{background:var(--green);color:#fff}.cal .r{background:#154F6B;color:#fff}.cal .f{background:none;color:#93ABA0}.cal .td{box-shadow:inset 0 0 0 2.5px var(--ink)}\n.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--bot);z-index:5}.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}.tabs button{padding:9px 0 8px;text-align:center;font-size:14px;font-weight:500;color:var(--mut)}.tabs svg{display:block;margin:0 auto 1px;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.tabs .on{color:var(--green);font-weight:600}\n.shade{position:fixed;inset:0;background:#071311b0;z-index:9;display:flex;align-items:flex-end}.sheet{background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:20px 20px 0 0;padding:24px 18px calc(18px + var(--bot))}.sheet h2{margin:0 0 8px;font-size:28px}.sheet p{white-space:pre-line;overflow-wrap:anywhere}\n.toast{position:fixed;left:16px;right:16px;bottom:calc(92px + var(--bot));background:var(--ink);color:#fff;border-radius:12px;padding:13px 16px;z-index:12;max-width:528px;margin:0 auto;font-weight:500}.toast.err{background:#7A1F0B}\n.gold{background:var(--gold);border-radius:18px;text-align:center;padding:22px 16px;margin-top:14px}.gold b{display:block;font:800 74px/.95 'Saira Condensed',sans-serif}.gold strong{font:700 26px/1 'Saira Condensed',sans-serif;display:block}\n.price{width:108px;text-align:right;font-weight:600}.head{display:flex;align-items:center;gap:8px;position:relative}.head img{width:128px;height:128px;margin:-8px -8px -8px auto;flex:none}\n.back{color:#C2DDD0;font-weight:500;padding:6px 12px 10px 0}.save{position:sticky;bottom:calc(78px + var(--bot));background:linear-gradient(#EDF3EE00,var(--bg) 30%);padding:16px 0 8px}.save .btn{margin:0}\n.mid{padding:80px 24px;text-align:center}@media (prefers-reduced-motion:reduce){*{transition:none!important}}\n<\/style><\/head><body><div id=\"app\"><div class=\"mid mut\">Loading<\/div><\/div>\n<script>/*CRYSTALS*/<\/script>\n<script>\nconst tg = window.Telegram && Telegram.WebApp, $ = (q) => document.querySelector(q), esc = (s) => String(s ?? \"\").replace(/[&<>\"]/g, (c) => ({ \"&\": \"&amp;\", \"<\": \"&lt;\", \">\": \"&gt;\", '\"': \"&quot;\" })[c]);\nconst num = (n) => String(n).replace(/\\B(?=(\\d{3})+$)/g, \",\"), pl = (n, w) => `${num(n)} ${w}${n === 1 ? \"\" : \"s\"}`, ppl = (n) => (n === 1 ? \"1 person\" : `${n} people`);\nconst MON = \"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec\".split(\" \"), nice = (d) => `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`;\nconst add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), ago = (d) => { if (!d) return \"never\"; const n = Math.round((Date.parse(D.today) - Date.parse(d)) / 864e5); return n < 1 ? \"today\" : n === 1 ? \"yesterday\" : `${n} days ago`; };\nconst HUE = { ruby: \"#D92B50\", sapphire: \"#2B5BE0\", amethyst: \"#8E3FE0\", topaz: \"#E8B21E\", lime: \"#8CC922\", rose: \"#F08BB0\", ice: \"#8FD9F0\", sunset: \"linear-gradient(90deg,#F5922E,#C22BC0)\", aurora: \"linear-gradient(90deg,#2BD48F,#6A3BE0)\", night: \"#23262E\", diamond: \"linear-gradient(90deg,#fff,#AFC4D6)\" };\nconst GROUP = { all: [\"Everyone\", () => true], active: [\"Active\", (p) => p.active], grind: [\"Grinding\", (p) => p.grind], stopped: [\"Stopped\", (p) => p.stopped], fast: [\"Too fast\", (p) => p.fast.length] };\nlet D = null, tab = \"today\", person = 0, busy = false, find = \"\", filter = \"all\", days = 7;\nlet G = { k: \"coins\", v: \"500\", note: \"\" }, S = { what: \"challenge\", to: \"all\", ex: \"\", text: \"\" }, prices = {}, notes = {};\nconst P = (id) => D.people.find((p) => p.id === id), inGroup = (g) => D.people.filter(GROUP[g][1]);\n\n// ----- talking to the bot -----\nasync function call(b, quiet) {\n  if (busy) return false;\n  busy = true; document.body.style.cursor = \"progress\";\n  document.querySelectorAll(\".btn\").forEach((x) => (x.disabled = true));\n  let r;\n  try { r = await (await fetch(\"app/api\", { method: \"POST\", headers: { \"content-type\": \"application/json\", \"x-init\": (tg && tg.initData) || \"\" }, body: JSON.stringify(b) })).json(); }\n  catch { r = { error: \"No connection. Nothing was changed, or it may still arrive. Check before you try again.\" }; }\n  busy = false; document.body.style.cursor = \"\";\n  if (r.data) D = r.data;\n  if (r.error && !D) { $(\"#app\").innerHTML = `<div class=\"mid\"><h1>Can't open this<\/h1><p class=\"mut\" style=\"margin-top:12px\">${esc(r.error)}<br>Open it from the Admin button in the bot.<\/p><\/div>`; return false; }\n  draw(true);\n  if (r.error || r.say) toast(r.error || r.say, !!r.error);\n  if (tg && tg.HapticFeedback && !quiet) tg.HapticFeedback.notificationOccurred(r.error ? \"error\" : \"success\");\n  return !r.error;\n}\nlet tt;\nfunction toast(text, bad) { document.querySelectorAll(\".toast\").forEach((x) => x.remove()); const e = document.createElement(\"div\"); e.className = \"toast\" + (bad ? \" err\" : \"\"); e.setAttribute(\"role\", \"status\"); e.textContent = text; document.body.append(e); clearTimeout(tt); tt = setTimeout(() => e.remove(), bad ? 6000 : 3200); }\nfunction ask(title, text, yes, go, bad) {\n  document.querySelectorAll(\".toast\").forEach((x) => x.remove());\n  const e = document.createElement(\"div\"); e.className = \"shade\";\n  e.innerHTML = `<div class=\"sheet\" role=\"dialog\" aria-modal=\"true\"><h2>${esc(title)}<\/h2><p class=\"mut\">${esc(text)}<\/p><button class=\"btn big ${bad ? \"bad\" : \"\"}\" data-y>${esc(yes)}<\/button><button class=\"btn big alt\" data-n style=\"margin-top:8px\">Cancel<\/button><\/div>`;\n  e.onclick = (x) => { if (x.target === e || x.target.closest(\"[data-n]\")) e.remove(); else if (x.target.closest(\"[data-y]\")) { e.remove(); go(); } };\n  document.body.append(e); e.querySelector(\"[data-y]\").focus();\n}\n\n// ----- crystals, drawn on the phone and kept -----\nconst pics = {}, queue = [];\nconst gem = (p, big) => { const L = p.stopped ? { ...p.look, col: \"night\", gold: 0 } : p.look, key = JSON.stringify(L) + (big ? \"b\" : \"\"); if (!pics[key] && !queue.some((q) => q.key === key)) queue.push({ key, L, n: big ? 300 : 170 }); return `<img alt=\"\" data-g='${esc(key)}' src=\"${pics[key] || \"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==\"}\">`; };\nfunction work() {\n  const q = queue.shift(); if (!q) return;\n  const c = document.createElement(\"canvas\"); c.id = \"work\"; c.width = c.height = q.n; c.style.display = \"none\"; document.body.append(c);\n  try { gems([{ id: \"work\", ...q.L }], q.n > 200 ? 420 : 150); pics[q.key] = c.toDataURL(); } catch (e) { pics[q.key] = \"\"; }\n  c.remove(); document.querySelectorAll(\"[data-g]\").forEach((i) => { if (i.dataset.g === q.key && pics[q.key]) i.src = pics[q.key]; });\n  if (queue.length) setTimeout(work, 30);\n}\n\n// ----- screens -----\nconst sub = (p) => (p.paused ? \"Paused\" : p.isNew ? \"Hasn't seen the new version\" : `Level ${p.level}, ${p.active ? `${pl(p.n7, \"day\")} in the last 7` : p.last ? `last trained ${ago(p.last)}` : \"no training yet\"}`);\nconst line = (p) => `<button class=\"row\" data-p=\"${p.id}\">${gem(p)}<div><b>${esc(p.name)}${p.me ? \" (you)\" : \"\"}<\/b><span>${esc(sub(p))}<\/span><\/div>${p.fast.length ? `<span style=\"color:var(--red);font-weight:600\">${p.fast.length} too fast<\/span>` : \"\"}<\/button>`;\n\nfunction today() {\n  const did = D.people.filter((p) => p.last === D.today).length, need = [], top = Math.max(1, ...D.chart.map((x) => x.n)), diff = D.wk - D.pw, n = (g) => inGroup(g).length;\n  for (const p of D.people) {\n    if (p.wait) need.push([p.name, `${p.wait} done too fast, says they did it first`, `<button class=\"btn\" data-a='{\"a\":\"trust\",\"id\":${p.id}}'>Trust<\/button>`, p.id]);\n    for (const l of p.odd) need.push([p.name, `${l.name} ${l.kg} kg x ${l.reps}, ${nice(l.date)}. Typing mistake?`, `<button class=\"btn alt\" data-lift=\"${p.id},${l.i}\">Remove<\/button>`, p.id]);\n    if (!p.wait && p.fast.length > 1 && !p.counting) need.push([p.name, `Too fast ${p.fast.length} times in 30 days`, `<button class=\"btn alt\" data-a='{\"a\":\"count\",\"id\":${p.id},\"on\":true}'>Turn on counting<\/button>`, p.id]);\n  }\n  const st = inGroup(\"stopped\").filter((p) => !p.me), fresh = D.people.filter((p) => p.isNew);\n  if (st.length) need.unshift([`${ppl(st.length)} stopped`, `${st.map((p) => p.name).slice(0, 4).join(\", \")}. No training for 7 days`, `<button class=\"btn\" data-back>Bring back<\/button>`]);\n  if (fresh.length) need.unshift([`${ppl(fresh.length)} not told yet`, \"They haven't seen levels and crystals\", `<button class=\"btn\" data-ann>Tell them<\/button>`]);\n  return `<div class=\"hero\"><div class=\"wrap\"><h1>${did ? `${did} trained today` : \"Nobody trained yet\"}<\/h1><div class=\"mut\" style=\"margin-top:6px\">${nice(D.today)}. Tap a crystal to open that person<\/div>\n<div class=\"wall\">${[...D.people].sort((a, b) => b.n7 - a.n7 || b.level - a.level).slice(0, 40).map((p) => `<button data-p=\"${p.id}\">${gem(p)}${esc(p.name).slice(0, 14)}${p.fast.length ? '<i class=\"dot\"><\/i>' : \"\"}<\/button>`).join(\"\")}<\/div><\/div><\/div>\n<div class=\"nums\">${[[\"all\", \"Total\", \"\"], [\"active\", \"Active\", \"var(--green)\"], [\"grind\", \"Grinding\", \"#96680A\"], [\"fast\", \"Too fast\", \"var(--red)\"]].map(([g, t, c]) => `<button data-f=\"${g}\"><b style=\"color:${c}\">${n(g)}<\/b><span>${t}<\/span><\/button>`).join(\"\")}<\/div>\n<div class=\"wrap\"><h2>Needs you<\/h2>${need.length ? need.map((x) => `<div class=\"row\"><div${x[3] ? ` data-p=\"${x[3]}\"` : \"\"}><b>${esc(x[0])}<\/b><span>${esc(x[1])}<\/span><\/div>${x[2]}<\/div>`).join(\"\") : `<p class=\"mut\">Nothing right now.<\/p>`}\n<h2>${pl(D.wk, \"workout\")} this week${diff ? `, ${Math.abs(diff)} ${diff > 0 ? \"more\" : \"fewer\"} than last` : \"\"}<\/h2><div class=\"bars\">${D.chart.map((x) => `<div class=\"${x.d === D.today ? \"t\" : x.d >= D.week ? \"w\" : \"\"}\"><b>${x.n || \"\"}<\/b><u style=\"height:${Math.max(3, Math.round((x.n / top) * 62))}px\"><\/u>${\"SMTWTFS\"[new Date(x.d + \"T00:00Z\").getUTCDay()]}<\/div>`).join(\"\")}<\/div>\n<h2>Settings<\/h2><div class=\"row\"><div><b>Evening message<\/b><span>At 21:30: who trained, who stopped, who was too fast<\/span><\/div><button class=\"sw ${D.evening ? \"on\" : \"\"}\" role=\"switch\" aria-checked=\"${D.evening}\" aria-label=\"Evening message\" data-a='{\"a\":\"evening\",\"on\":${!D.evening}}'><\/button><\/div>\n<div style=\"padding:14px 0\"><b class=\"c\" style=\"font-weight:700;font-size:21px\">Too fast means under<\/b><div class=\"mut small\" style=\"margin-bottom:10px\">For 20 push-ups. Longer challenges get more time.<\/div><div class=\"chips\">${[5, 10, 15, 20].map((v) => `<button class=\"chip ${D.limit === v ? \"on\" : \"\"}\" data-a='{\"a\":\"limit\",\"v\":${v}}'>${v} sec<\/button>`).join(\"\")}<\/div><\/div>\n<h2>What you changed<\/h2>${D.undo ? `<button class=\"btn alt\" data-a='{\"a\":\"undo\"}' style=\"margin-bottom:8px\">Undo last removal<\/button>` : \"\"}${D.log.length ? D.log.map((l) => `<div class=\"small\" style=\"padding:7px 0;border-bottom:1px solid var(--line)\"><span class=\"mut\">${esc(nice(l.t.slice(0, 10)))}, ${esc(l.t.slice(11))}<\/span><br>${esc(l.x)}<\/div>`).join(\"\") : `<p class=\"mut\">Nothing yet.<\/p>`}<\/div>`;\n}\n\nfunction people() {\n  return `<div class=\"hero\"><div class=\"wrap\"><h1>People<\/h1><\/div><\/div><div class=\"wrap\" style=\"padding-top:14px\"><input class=\"in\" id=\"find\" type=\"search\" placeholder=\"Search by name\" aria-label=\"Search by name\" value=\"${esc(find)}\" autocomplete=\"off\">\n<div class=\"chips\" style=\"margin-top:10px\">${Object.keys(GROUP).map((g) => `<button class=\"chip ${filter === g ? \"on\" : \"\"}\" data-f=\"${g}\">${GROUP[g][0]} ${inGroup(g).length}<\/button>`).join(\"\")}<\/div><div id=\"list\" style=\"margin-top:8px\"><\/div><\/div>`;\n}\nfunction list() {\n  const el = $(\"#list\"); if (!el) return;\n  const L = inGroup(filter).filter((p) => p.name.toLowerCase().includes(find.trim().toLowerCase())).sort((a, b) => b.n7 - a.n7 || b.level - a.level);\n  el.innerHTML = L.length ? L.slice(0, 100).map(line).join(\"\") : `<p class=\"mut\" style=\"padding:18px 0\">${find ? \"Nobody has that name.\" : \"Nobody in this group.\"}<\/p>`;\n  setTimeout(work, 30);\n}\n\nconst KINDS = [[\"coins\", \"Coins\"], [\"col\", \"Colour\"], [\"type\", \"Crystal type\"], [\"shield\", \"Streak shield\"], [\"boost\", \"Double XP\"], [\"core\", \"Gold core\"], [\"title\", \"Title\"]];\nconst FIRST = { coins: \"500\", col: \"ruby\", type: \"mirror\", shield: \"1\", boost: \"7\", core: \"1\", title: \"\" };\nconst giftName = () => ({ coins: () => `${num(+G.v || 0)} coins`, col: () => `${D.colours.find((c) => c.k === G.v)?.n} crystal`, type: () => `${D.types.find((t) => t.k === G.v)?.n} crystal type`, shield: () => \"Streak shield\", boost: () => `Double XP for ${pl(+G.v, \"day\")}`, core: () => \"Gold core\", title: () => `Title \"${G.v.trim()}\"` })[G.k]();\nfunction giftForm() {\n  const pick = (l) => `<div class=\"chips\">${l.map(([v, t, dot]) => `<button class=\"chip ${G.v === v ? \"on\" : \"\"}\" data-v=\"${v}\">${dot ? `<i style=\"background:${dot}\"><\/i>` : \"\"}${t}<\/button>`).join(\"\")}<\/div>`;\n  const body = { coins: () => pick([[\"100\", \"100\"], [\"500\", \"500\"], [\"1500\", \"1,500\"], [\"5000\", \"5,000\"]]) + `<input class=\"in\" id=\"amount\" inputmode=\"numeric\" placeholder=\"Another number\" aria-label=\"Number of coins\" style=\"margin-top:8px\" value=\"${[\"100\", \"500\", \"1500\", \"5000\"].includes(G.v) ? \"\" : esc(G.v)}\">`,\n    col: () => pick(D.colours.slice(1).map((c) => [c.k, c.n, HUE[c.k]])), type: () => pick(D.types.slice(1).map((t) => [t.k, t.n])), boost: () => pick([[\"1\", \"1 day\"], [\"3\", \"3 days\"], [\"7\", \"7 days\"], [\"30\", \"30 days\"]]),\n    title: () => `<input class=\"in\" id=\"title\" maxlength=\"24\" placeholder=\"For example: Leg Day Boss\" aria-label=\"Title\" value=\"${esc(G.v)}\">`, shield: () => `<p class=\"mut\">Covers one empty week, so the streak survives.<\/p>`, core: () => `<p class=\"mut\">The crystal glows from the inside.<\/p>` }[G.k]();\n  return `<div class=\"chips\">${KINDS.map(([k, t]) => `<button class=\"chip ${G.k === k ? \"on\" : \"\"}\" data-k=\"${k}\">${t}<\/button>`).join(\"\")}<\/div><div style=\"margin:12px 0\">${body}<\/div><input class=\"in\" id=\"note\" maxlength=\"200\" placeholder=\"Add a note (optional)\" aria-label=\"Note\" value=\"${esc(G.note)}\">`;\n}\n\nfunction one() {\n  const p = P(person); if (!p) { person = 0; return people(); }\n  let cells = [\"M\", \"T\", \"W\", \"T\", \"F\", \"S\", \"S\"].map((x) => `<em>${x}<\/em>`).join(\"\");\n  for (let i = 0; i < 28; i++) { const d = add(D.from, i), g = p.gym.includes(d), r = p.days.includes(d), c = `${g ? \"y\" : r ? \"r\" : d > D.today ? \"f\" : \"\"} ${d === D.today ? \"td\" : \"\"}`; cells += g ? `<button class=\"${c}\" data-day=\"${d}\" aria-label=\"Workout ${nice(d)}\">${+d.slice(8)}<\/button>` : `<u class=\"${c}\">${+d.slice(8)}<\/u>`; }\n  const sw = (on, lab, small, act, off) => `<div class=\"row\"><div><b>${lab}<\/b><span>${small}<\/span><\/div><button class=\"sw ${on ? \"on\" : \"\"}\" role=\"switch\" aria-checked=\"${on}\" aria-label=\"${lab}\" ${off ? \"disabled style='opacity:.45'\" : `data-a='${JSON.stringify(act)}'`}><\/button><\/div>`;\n  const hint = { run: \"Log runs and cardio\", shop: \"Buy with coins\", chal: \"Short tasks at random times\", boost: \"Training counts twice\", core: \"Crystal glows\", maker: \"Sends challenges for free\", types: \"Without the level\", rare: \"Buy them at any level\" };\n  return `<div class=\"hero\"><div class=\"wrap\"><button class=\"back\" data-back1>‹ People<\/button><div class=\"head\"><div><h1>${esc(p.name)}<\/h1><div style=\"margin-top:8px\">Level ${p.level}<\/div><div class=\"mut\">${num(p.coins)} coins, Discipline ${p.disc}<\/div><div style=\"margin-top:6px;color:${p.stopped ? \"#FF9A78\" : \"#8FE8C0\"}\">${p.last ? `Trained ${ago(p.last)}` : \"No training yet\"}<\/div><\/div>${gem(p, true)}<\/div><\/div><\/div>\n<div class=\"wrap\">${p.paused ? `<p style=\"background:#F6D3C8;border-radius:12px;padding:12px 14px;margin-top:14px\">Paused. The bot doesn't message them or take new logs.<\/p>` : \"\"}\n<h2>Give a gift<\/h2>${giftForm()}<button class=\"btn big\" data-gift=\"${p.id}\">Send ${esc(giftName())}<\/button>\n<h2>Functions<\/h2><div class=\"mut small\" style=\"margin-bottom:8px\">Changes last<\/div><div class=\"chips\">${[[1, \"1 day\"], [7, \"7 days\"], [30, \"30 days\"], [0, \"Forever\"]].map(([v, t]) => `<button class=\"chip ${days === v ? \"on\" : \"\"}\" data-days=\"${v}\">${t}<\/button>`).join(\"\")}<\/div><div style=\"margin-top:6px\">\n${Object.keys(D.features).map((k) => { const f = p.flags[k], own = k === \"chal\" && p.chalOff; return sw(own ? false : f.on, D.features[k], own ? \"They turned this off themselves\" : f.until ? `${f.on ? \"On\" : \"Off\"} until ${nice(f.until)}` : hint[k], { a: \"feature\", id: p.id, k, on: !f.on }, own); }).join(\"\")}<\/div>\n<button class=\"btn alt\" data-a='{\"a\":\"reset\",\"id\":${p.id}}' style=\"margin-top:12px\">Back to normal<\/button>\n<h2>Training<\/h2><div class=\"cal\">${cells}<\/div><p class=\"mut small\" style=\"margin-top:8px\">Green is a workout, blue is only a run. Tap a green day to remove it. Weights stay private.<\/p>\n<h2>Challenges<\/h2><p>${pl(p.done, \"challenge\")} done. ${p.fast.length ? `Too fast ${p.fast.length === 1 ? \"once\" : `${p.fast.length} times`} in 30 days:` : \"Never too fast in 30 days.\"}<\/p>${p.fast.slice(-5).reverse().map((q) => `<div class=\"small mut\" style=\"padding-top:4px\">${nice(q.date)}: ${esc(q.what)} in ${q.sec} sec<\/div>`).join(\"\")}\n${p.wait ? `<button class=\"btn\" data-a='{\"a\":\"trust\",\"id\":${p.id}}' style=\"margin-top:10px\">Trust ${esc(p.wait)}<\/button>` : \"\"}\n${sw(p.counting, \"Counting\", \"They tap after every 5, so it's hard to fake\", { a: \"count\", id: p.id, on: !p.counting })}\n${p.me ? \"\" : `<h2>Write to ${esc(p.name)}<\/h2><textarea class=\"in\" id=\"msg\" maxlength=\"2000\" aria-label=\"Message\" placeholder=\"They can reply through the bot\">${esc(notes[p.id] || \"\")}<\/textarea><button class=\"btn big\" data-write=\"${p.id}\">Send message<\/button>\n<button class=\"btn big ${p.paused ? \"\" : \"bad\"}\" data-pause=\"${p.id}\" style=\"margin-top:30px\">${p.paused ? \"Unpause account\" : \"Pause account\"}<\/button>`}<\/div>`;\n}\n\nfunction sendTab() {\n  const w = S.what, to = `<h2>To<\/h2><div class=\"chips\">${[\"all\", \"active\", \"grind\", \"stopped\"].map((g) => `<button class=\"chip ${S.to === g ? \"on\" : \"\"}\" data-to=\"${g}\">${GROUP[g][0]} ${inGroup(g).length}<\/button>`).join(\"\")}<\/div>`;\n  let body = \"\";\n  if (w === \"challenge\") {\n    const ex = D.exercises.find((e) => e.k === S.ex) || D.exercises[0]; S.ex = ex.k;\n    const can = inGroup(S.to).filter((p) => !p.isNew && !p.paused && !p.chalOff && p.flags.chal.on && !p.hadToday).length, all = inGroup(S.to).length;\n    body = `<h2>Challenge<\/h2><div class=\"chips\">${D.exercises.map((e) => `<button class=\"chip ${e.k === ex.k ? \"on\" : \"\"}\" data-ex=\"${e.k}\">${e.n}<\/button>`).join(\"\")}<\/div>${to}\n<div class=\"gold\"><strong>Sudden challenge<\/strong><b>${ex.tiers[0]} to ${ex.tiers[3]}<\/b><strong>${ex.hold ? \"seconds of plank\" : ex.n}<\/strong><div style=\"margin-top:10px\">Everyone gets a number for their level<\/div><\/div>\n<button class=\"btn big\" data-chal=\"${can}\" ${can ? \"\" : \"disabled\"}>${can ? `Send to ${ppl(can)} now` : \"Nobody can get one now\"}<\/button>${can < all ? `<p class=\"mut small\" style=\"margin-top:8px\">${ppl(all - can)} won't get it: they turned challenges off, already had one today, or haven't opened the new version.<\/p>` : \"\"}`;\n  } else if (w === \"gift\") body = `<h2>Gift<\/h2>${giftForm()}${to}<button class=\"btn big\" data-gift=\"${S.to}\" ${inGroup(S.to).length ? \"\" : \"disabled\"}>Send ${esc(giftName())} to ${ppl(inGroup(S.to).length)}<\/button>`;\n  else { const n = inGroup(S.to).filter((p) => !p.me && !p.paused).length; body = `<h2>Message<\/h2><textarea class=\"in\" id=\"all\" maxlength=\"2000\" aria-label=\"Message\" placeholder=\"Write it here\" style=\"min-height:130px\">${esc(S.text)}<\/textarea>${to}<button class=\"btn big\" data-msg=\"${n}\" ${n ? \"\" : \"disabled\"}>${n ? `Send to ${ppl(n)}` : \"Nobody to send to\"}<\/button>`; }\n  return `<div class=\"hero\"><div class=\"wrap\"><h1>Send<\/h1><\/div><\/div><div class=\"wrap\" style=\"padding-top:14px\"><div class=\"chips\">${[[\"challenge\", \"Challenge\"], [\"gift\", \"Gift\"], [\"message\", \"Message\"]].map(([k, t]) => `<button class=\"chip ${w === k ? \"on\" : \"\"}\" data-what=\"${k}\">${t}<\/button>`).join(\"\")}<\/div>${body}<\/div>`;\n}\n\nfunction shop() {\n  const f = (k, n, now, s) => `<label class=\"row\"><div><b>${n}<\/b><span>${s || `Normal price ${num(D.first[k])}`}<\/span><\/div><input class=\"in price\" inputmode=\"numeric\" data-price=\"${k}\" value=\"${k in prices ? esc(prices[k]) : now}\"><\/label>`;\n  return `<div class=\"hero\"><div class=\"wrap\"><h1>Shop prices<\/h1><div class=\"mut\" style=\"margin-top:6px\">In coins. A workout pays 100, a challenge pays 50<\/div><\/div><\/div><div class=\"wrap\">\n<h2>Help and friends<\/h2>${f(\"shield\", \"Streak shield\", D.price.shield)}${f(\"swap\", \"Another quest\", D.price.swap)}${f(\"challenge\", \"Send a challenge\", D.price.challenge)}\n<h2>Crystal colours<\/h2>${D.colours.slice(1).map((c) => f(c.k, c.n, c.p, c.lv ? `Needs level ${c.lv}` : \"\")).join(\"\")}\n<p class=\"mut small\" style=\"margin-top:12px\">People keep what they already bought. New prices work for everyone within a minute.<\/p><div class=\"save\"><button class=\"btn big\" data-save>Save prices<\/button><\/div><\/div>`;\n}\n\nconst ICON = { today: '<path d=\"M12 3l8 9-8 9-8-9z\"/><path d=\"M4 12h16\"/>', people: '<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20c.6-4 3-6 6.500-6s5.900 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .7 3.200 2.600 3.500 5.500\"/>', send: '<path d=\"M13 2L5 13.500h6L10 22l9-12.500h-6.500z\"/>', shop: '<path d=\"M4 8h16l-1.200 12H5.200zM8.500 8V6.500a3.500 3.500 0 017 0V8\"/>' };\nlet lastKey = \"\";\nfunction draw(keep) {\n  const y = scrollY, wx = $(\".wall\")?.scrollLeft || 0, key = tab + person;\n  $(\"#app\").innerHTML = (person ? one() : { today, people, send: sendTab, shop }[tab]()) + `<nav class=\"tabs\"><div>${[[\"today\", \"Today\"], [\"people\", \"People\"], [\"send\", \"Send\"], [\"shop\", \"Shop\"]].map(([k, t]) => `<button class=\"${tab === k ? \"on\" : \"\"}\" data-t=\"${k}\" ${tab === k ? 'aria-current=\"page\"' : \"\"}><svg viewBox=\"0 0 24 24\">${ICON[k]}<\/svg>${t}<\/button>`).join(\"\")}<\/div><\/nav>`;\n  list(); scrollTo(0, keep || key === lastKey ? y : 0); if ($(\".wall\")) $(\".wall\").scrollLeft = wx; lastKey = key;\n  if (tg && tg.BackButton) person ? tg.BackButton.show() : tg.BackButton.hide();\n  setTimeout(work, 30);\n}\nconst back = () => { person = 0; draw(); };\n\ndocument.addEventListener(\"input\", (e) => {\n  const t = e.target;\n  if (t.id === \"find\") { find = t.value; list(); }\n  if (t.id === \"note\") G.note = t.value;\n  if (t.id === \"msg\") notes[person] = t.value;\n  if (t.id === \"all\") S.text = t.value;\n  if (t.id === \"amount\" || t.id === \"title\") { G.v = t.id === \"amount\" ? t.value.replace(/\\D/g, \"\") : t.value; document.querySelectorAll(\"[data-v].on\").forEach((x) => x.classList.remove(\"on\")); const b = $(\"[data-gift]\"); if (b) b.textContent = `Send ${giftName()}${person ? \"\" : ` to ${ppl(inGroup(S.to).length)}`}`; }\n  if (t.dataset.price) prices[t.dataset.price] = t.value;\n});\ndocument.addEventListener(\"click\", (e) => {\n  const b = e.target.closest(\"button,[data-p]\"); if (!b || b.disabled || busy || !D) return;\n  const d = b.dataset;\n  if (d.t) { tab = d.t; person = 0; return draw(); }\n  if (d.a) { const act = JSON.parse(d.a); if (act.a === \"feature\") act.days = days; return call(act); }\n  if (d.p) { person = +d.p; tab = \"people\"; G = { k: \"coins\", v: \"500\", note: \"\" }; return draw(); }\n  if (\"back1\" in d) return back();\n  if (d.f) { filter = d.f; tab = \"people\"; person = 0; return draw(); }\n  if (d.k) { G.k = d.k; G.v = FIRST[d.k]; return draw(true); }\n  if (d.v) { G.v = d.v; return draw(true); }\n  if (d.days) { days = +d.days; return draw(true); }\n  if (d.what) { S.what = d.what; return draw(true); }\n  if (d.to) { S.to = d.to; return draw(true); }\n  if (d.ex) { S.ex = d.ex; return draw(true); }\n  if (d.lift) { const [id, i] = d.lift.split(\",\"), l = P(+id).odd.find((x) => x.i === +i); return ask(\"Remove this lift?\", `${P(+id).name}: ${l.name} ${l.kg} kg x ${l.reps}. They get a message, and you can undo it.`, \"Remove lift\", () => call({ a: \"rmlift\", id: +id, i: +i }), true); }\n  if (d.day) return ask(`Remove ${nice(d.day)}?`, `${P(person).name} loses this workout and its XP. They get a message, and you can undo it on the Today tab.`, \"Remove workout\", () => call({ a: \"rmday\", id: person, date: d.day }), true);\n  if (d.pause) { const p = P(+d.pause); return p.paused ? call({ a: \"pause\", id: p.id, on: false }) : ask(`Pause ${p.name}?`, \"The bot stops messaging them and doesn't take new logs. Their progress is kept.\", \"Pause account\", () => call({ a: \"pause\", id: p.id, on: true }), true); }\n  if (d.write) { const text = (notes[person] || \"\").trim(); if (!text) return toast(\"Write something first.\", true); return call({ a: \"write\", id: +d.write, text }).then((ok) => { if (ok) { notes[person] = \"\"; draw(true); } }); }\n  if (\"back\" in d) { const n = inGroup(\"stopped\").length; return ask(\"Bring them back?\", `${ppl(n)} ${n === 1 ? \"gets\" : \"get\"} double XP for 7 days with this note:\\n\"We miss you at training. Come back this week!\"`, `Send to ${ppl(n)}`, () => call({ a: \"gift\", to: \"stopped\", k: \"boost\", v: \"7\", note: \"We miss you at training. Come back this week!\" })); }\n  if (\"ann\" in d) return ask(\"Tell them about the new version?\", \"They see their level, and that their old workouts already count.\", \"Tell them\", () => call({ a: \"announce\" }));\n  if (d.gift) {\n    const solo = /^\\d+$/.test(d.gift), to = solo ? +d.gift : d.gift, n = solo ? 1 : inGroup(to).length;\n    if (G.k === \"coins\" && !(+G.v > 0 && +G.v <= 100000)) return toast(\"Coins go from 1 to 100,000.\", true);\n    if (G.k === \"title\" && G.v.trim().length < 2) return toast(\"Write the title first.\", true);\n    const go = () => call({ a: \"gift\", to, k: G.k, v: G.v, note: G.note }).then((ok) => { if (ok) { G.note = \"\"; draw(true); } });\n    return ask(`Send ${giftName()}?`, `To ${solo ? P(to).name : ppl(n)}${G.note ? `\\n\"${G.note}\"` : \"\"}`, \"Send gift\", go);\n  }\n  if (d.chal) return ask(\"Send it now?\", `${D.exercises.find((x) => x.k === S.ex).n[0].toUpperCase() + D.exercises.find((x) => x.k === S.ex).n.slice(1)} to ${ppl(+d.chal)}. You can't take it back.`, \"Send challenge\", () => call({ a: \"challenge\", to: S.to, ex: S.ex }));\n  if (d.msg) { if (!S.text.trim()) return toast(\"Write something first.\", true); return ask(`Send to ${ppl(+d.msg)}?`, S.text.trim(), \"Send message\", () => call({ a: \"message\", to: S.to, text: S.text }).then((ok) => { if (ok) { S.text = \"\"; draw(true); } })); }\n  if (\"save\" in d) { const out = {}; for (const k in prices) { const t = String(prices[k]).replace(/[ ,]/g, \"\"); if (!/^\\d{1,6}$/.test(t) || +t > 100000) return toast(\"Prices go from 0 to 100,000.\", true); out[k] = +t; } if (!Object.keys(out).length) return toast(\"Nothing changed.\"); return call({ a: \"prices\", prices: out }).then((ok) => { if (ok) { prices = {}; draw(true); } }); }\n});\nif (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor(\"#071311\"); tg.setBackgroundColor(\"#EDF3EE\"); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {} tg.BackButton && tg.BackButton.onClick(back); }\ncall({ a: \"home\" }, true);\n<\/script><\/body><\/html>\n";
+const APP_HTML = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover\">\n<title>Gym admin<\/title>\n<script src=\"https://telegram.org/js/telegram-web-app.js\"><\/script>\n<link href=\"https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira+Semi+Condensed:wght@400;500;600&display=swap\" rel=\"stylesheet\">\n<style>\n:root{--ink:#0B2A22;--mut:#4C6A60;--bg:#EDF3EE;--card:#fff;--line:#CFDDD4;--green:#177A5C;--deep:#071311;--gold:#F2C14E;--red:#B5371B;--soft:#DCE7E0;--bot:max(var(--tg-safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px))}\n*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}\nhtml,body{background:var(--bg)}body{color:var(--ink);font:400 17px/1.4 'Saira Semi Condensed',system-ui,sans-serif;padding-bottom:calc(84px + var(--bot));min-height:100vh}\nbutton,input,textarea{font:inherit;color:inherit;border:0;background:none;border-radius:0}button{cursor:pointer;text-align:inherit}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--green);outline-offset:2px}\nh1,h2,h3,.c{font-family:'Saira Condensed',system-ui,sans-serif}h1{font-weight:800;font-size:38px;line-height:1}h2{font-weight:700;font-size:24px;line-height:1.1;margin:26px 0 10px}\n.wrap{max-width:560px;margin:0 auto;padding:0 16px}.mut{color:var(--mut)}.small{font-size:15px}\n.hero{background:var(--deep);color:#EEF7F0;padding:calc(20px + var(--tg-content-safe-area-inset-top,0px)) 0 16px}.hero .mut{color:#9CBBAE}\n.wall{display:flex;gap:4px;overflow-x:auto;margin:14px -16px 0;padding:0 12px;scrollbar-width:none}.wall::-webkit-scrollbar{display:none}\n.wall button{flex:0 0 82px;text-align:center;font-size:14px;color:#C2DDD0;position:relative;padding-bottom:4px}.wall img{width:78px;height:78px;display:block;margin:0 auto}.wall .off img{filter:grayscale(1) brightness(.6)}\n.dot{position:absolute;right:12px;top:6px;width:11px;height:11px;border-radius:50%;background:#FF5A36}\n.nums{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-bottom:1px solid var(--line)}.nums button{padding:14px 4px 12px 12px;min-width:0}.nums button+button{border-left:1px solid var(--line)}.nums b{display:block;font:800 36px/1 'Saira Condensed',system-ui,sans-serif}.nums span{font-size:15px;color:var(--mut);white-space:nowrap}\n.row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 0;border-bottom:1px solid var(--line)}.row>div{flex:1;min-width:0}.row b{display:block;font:700 21px/1.15 'Saira Condensed',system-ui,sans-serif}.row span{display:block;font-size:15px;line-height:1.3;color:var(--mut)}.row img{width:54px;height:54px;flex:none}\n.btn{background:var(--green);color:#fff;font-weight:600;border-radius:12px;min-height:44px;padding:9px 16px;text-align:center;white-space:nowrap}.btn.alt{background:var(--soft);color:var(--ink)}.btn.bad{background:#F6D3C8;color:#7A1F0B}.btn.big{display:block;width:100%;min-height:54px;font-size:19px;white-space:normal;margin-top:14px}.btn:disabled{background:var(--soft);color:#5F7A70}\n.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{background:var(--card);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:8px 13px;font-weight:500}.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}\n.chip i{display:inline-block;width:14px;height:14px;transform:rotate(45deg);margin:0 9px 0 3px;vertical-align:-1px}\n.in{width:100%;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;min-height:48px;font-size:17px}textarea.in{min-height:88px;resize:vertical;display:block}\n.bars{display:grid;grid-template-columns:repeat(14,1fr);gap:5px;align-items:end;height:110px}.bars div{text-align:center;font-size:12px;color:var(--mut)}.bars u{display:block;border-radius:5px;background:#A9CDBC;margin-bottom:4px}.bars .w u{background:var(--green)}.bars .t u{background:#E0A526}.bars b{font:700 16px/1.1 'Saira Condensed',sans-serif;color:var(--ink);display:block}\n.sw{position:relative;flex:none;width:52px;height:32px;border-radius:16px;background:#B4C6BC;transition:background .15s}.sw:after{content:\"\";position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .15s}.sw.on{background:var(--green)}.sw.on:after{transform:translateX(20px)}\n.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}.cal em{font-style:normal;font-size:13px;color:var(--mut)}.cal button,.cal u{display:block;text-decoration:none;font:600 17px/40px 'Saira Condensed',sans-serif;height:40px;border-radius:8px;background:var(--soft);color:#5F7A70;text-align:center;width:100%}.cal .y{background:var(--green);color:#fff}.cal .r{background:#154F6B;color:#fff}.cal .f{background:none;color:#93ABA0}.cal .td{box-shadow:inset 0 0 0 2.5px var(--ink)}\n.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-bottom:var(--bot);z-index:5}.tabs div{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(4,1fr)}.tabs button{padding:9px 0 8px;text-align:center;font-size:14px;font-weight:500;color:var(--mut)}.tabs svg{display:block;margin:0 auto 1px;width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.tabs .on{color:var(--green);font-weight:600}\n.shade{position:fixed;inset:0;background:#071311b0;z-index:9;display:flex;align-items:flex-end}.sheet{background:var(--bg);width:100%;max-width:560px;margin:0 auto;border-radius:20px 20px 0 0;padding:24px 18px calc(18px + var(--bot))}.sheet h2{margin:0 0 8px;font-size:28px}.sheet p{white-space:pre-line;overflow-wrap:anywhere}\n.toast{position:fixed;left:16px;right:16px;bottom:calc(92px + var(--bot));background:var(--ink);color:#fff;border-radius:12px;padding:13px 16px;z-index:12;max-width:528px;margin:0 auto;font-weight:500}.toast.err{background:#7A1F0B}\n.gold{background:var(--gold);border-radius:18px;text-align:center;padding:22px 16px;margin-top:14px}.gold b{display:block;font:800 74px/.95 'Saira Condensed',sans-serif}.gold strong{font:700 26px/1 'Saira Condensed',sans-serif;display:block}\n.price{width:108px;text-align:right;font-weight:600}.head{display:flex;align-items:center;gap:8px;position:relative}.head img{width:128px;height:128px;margin:-8px -8px -8px auto;flex:none}\n.back{color:#C2DDD0;font-weight:500;padding:6px 12px 10px 0}.save{position:sticky;bottom:calc(78px + var(--bot));background:linear-gradient(#EDF3EE00,var(--bg) 30%);padding:16px 0 8px}.save .btn{margin:0}\n.mid{padding:80px 24px;text-align:center}@media (prefers-reduced-motion:reduce){*{transition:none!important}}\n<\/style><\/head><body><div id=\"app\"><div class=\"mid mut\">Loading<\/div><\/div>\n<script>/*CRYSTALS*/<\/script>\n<script>\nconst tg = window.Telegram && Telegram.WebApp, $ = (q) => document.querySelector(q), esc = (s) => String(s ?? \"\").replace(/[&<>\"]/g, (c) => ({ \"&\": \"&amp;\", \"<\": \"&lt;\", \">\": \"&gt;\", '\"': \"&quot;\" })[c]);\nconst num = (n) => String(n).replace(/\\B(?=(\\d{3})+$)/g, \",\"), pl = (n, w) => `${num(n)} ${w}${n === 1 ? \"\" : \"s\"}`, ppl = (n) => (n === 1 ? \"1 person\" : `${n} people`);\nconst MON = \"Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec\".split(\" \"), nice = (d) => `${+d.slice(8)} ${MON[+d.slice(5, 7) - 1]}`;\nconst add = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), ago = (d) => { if (!d) return \"never\"; const n = Math.round((Date.parse(D.today) - Date.parse(d)) / 864e5); return n < 1 ? \"today\" : n === 1 ? \"yesterday\" : `${n} days ago`; };\nconst HUE = { ruby: \"#D92B50\", sapphire: \"#2B5BE0\", amethyst: \"#8E3FE0\", topaz: \"#E8B21E\", lime: \"#8CC922\", rose: \"#F08BB0\", ice: \"#8FD9F0\", sunset: \"linear-gradient(90deg,#F5922E,#C22BC0)\", aurora: \"linear-gradient(90deg,#2BD48F,#6A3BE0)\", night: \"#23262E\", diamond: \"linear-gradient(90deg,#fff,#AFC4D6)\" };\nconst GROUP = { all: [\"Everyone\", () => true], active: [\"Active\", (p) => p.active], grind: [\"Grinding\", (p) => p.grind], stopped: [\"Stopped\", (p) => p.stopped], fast: [\"Too fast\", (p) => p.fast.length] };\nlet D = null, tab = \"today\", person = 0, busy = false, find = \"\", filter = \"all\", days = 7;\nlet G = { k: \"coins\", v: \"500\", note: \"\" }, S = { what: \"challenge\", to: \"all\", ex: \"\", text: \"\" }, prices = {}, notes = {};\nconst P = (id) => D.people.find((p) => p.id === id), inGroup = (g) => D.people.filter(GROUP[g][1]);\n\n// ----- talking to the bot -----\nasync function call(b, quiet) {\n  if (busy) return false;\n  busy = true; document.body.style.cursor = \"progress\";\n  document.querySelectorAll(\".btn\").forEach((x) => (x.disabled = true));\n  let r;\n  try { r = await (await fetch(\"app/api\", { method: \"POST\", headers: { \"content-type\": \"application/json\", \"x-init\": (tg && tg.initData) || \"\" }, body: JSON.stringify(b) })).json(); }\n  catch { r = { error: \"No connection. Nothing was changed, or it may still arrive. Check before you try again.\" }; }\n  busy = false; document.body.style.cursor = \"\";\n  if (r.data) D = r.data;\n  if (r.error && !D) { $(\"#app\").innerHTML = `<div class=\"mid\"><h1>Can't open this<\/h1><p class=\"mut\" style=\"margin-top:12px\">${esc(r.error)}<br>Open it from the Admin button in the bot.<\/p><\/div>`; return false; }\n  draw(true);\n  if (r.error || r.say) toast(r.error || r.say, !!r.error);\n  if (tg && tg.HapticFeedback && !quiet) tg.HapticFeedback.notificationOccurred(r.error ? \"error\" : \"success\");\n  return !r.error;\n}\nlet tt;\nfunction toast(text, bad) { document.querySelectorAll(\".toast\").forEach((x) => x.remove()); const e = document.createElement(\"div\"); e.className = \"toast\" + (bad ? \" err\" : \"\"); e.setAttribute(\"role\", \"status\"); e.textContent = text; document.body.append(e); clearTimeout(tt); tt = setTimeout(() => e.remove(), bad ? 6000 : 3200); }\nfunction ask(title, text, yes, go, bad) {\n  document.querySelectorAll(\".toast\").forEach((x) => x.remove());\n  const e = document.createElement(\"div\"); e.className = \"shade\";\n  e.innerHTML = `<div class=\"sheet\" role=\"dialog\" aria-modal=\"true\"><h2>${esc(title)}<\/h2><p class=\"mut\">${esc(text)}<\/p><button class=\"btn big ${bad ? \"bad\" : \"\"}\" data-y>${esc(yes)}<\/button><button class=\"btn big alt\" data-n style=\"margin-top:8px\">Cancel<\/button><\/div>`;\n  e.onclick = (x) => { if (x.target === e || x.target.closest(\"[data-n]\")) e.remove(); else if (x.target.closest(\"[data-y]\")) { e.remove(); go(); } };\n  document.body.append(e); e.querySelector(\"[data-y]\").focus();\n}\n\n// ----- crystals, drawn on the phone and kept -----\nconst pics = {}, queue = [];\nconst gem = (p, big) => { const L = p.stopped ? { ...p.look, col: \"night\", gold: 0 } : p.look, key = JSON.stringify(L) + (big ? \"b\" : \"\"); if (!pics[key] && !queue.some((q) => q.key === key)) queue.push({ key, L, n: big ? 300 : 170 }); return `<img alt=\"\" data-g='${esc(key)}' src=\"${pics[key] || \"data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==\"}\">`; };\nfunction work() {\n  const q = queue.shift(); if (!q) return;\n  const c = document.createElement(\"canvas\"); c.id = \"work\"; c.width = c.height = q.n; c.style.display = \"none\"; document.body.append(c);\n  try { gems([{ id: \"work\", ...q.L }], q.n > 200 ? 420 : 150); pics[q.key] = c.toDataURL(); } catch (e) { pics[q.key] = \"\"; }\n  c.remove(); document.querySelectorAll(\"[data-g]\").forEach((i) => { if (i.dataset.g === q.key && pics[q.key]) i.src = pics[q.key]; });\n  if (queue.length) setTimeout(work, 30);\n}\n\n// ----- screens -----\nconst sub = (p) => (p.paused ? \"Paused\" : p.rest ? \"On a break, streak is safe\" : p.isNew ? \"Hasn't seen the new version\" : `Level ${p.level}, ${p.active ? `${pl(p.n7, \"day\")} in the last 7` : p.last ? `last trained ${ago(p.last)}` : \"no training yet\"}`);\nconst line = (p) => `<button class=\"row\" data-p=\"${p.id}\">${gem(p)}<div><b>${esc(p.name)}${p.me ? \" (you)\" : \"\"}<\/b><span>${esc(sub(p))}<\/span><\/div>${p.fast.length ? `<span style=\"color:var(--red);font-weight:600\">${p.fast.length} too fast<\/span>` : \"\"}<\/button>`;\n\nfunction today() {\n  const did = D.people.filter((p) => p.last === D.today).length, need = [], top = Math.max(1, ...D.chart.map((x) => x.n)), diff = D.wk - D.pw, n = (g) => inGroup(g).length;\n  for (const p of D.people) {\n    if (p.wait) need.push([p.name, `${p.wait} done too fast, says they did it first`, `<button class=\"btn\" data-a='{\"a\":\"trust\",\"id\":${p.id}}'>Trust<\/button>`, p.id]);\n    for (const l of p.odd) need.push([p.name, `${l.name} ${l.kg} kg x ${l.reps}, ${nice(l.date)}. Typing mistake?`, `<button class=\"btn alt\" data-lift=\"${p.id},${l.i}\">Remove<\/button>`, p.id]);\n    if (!p.wait && p.fast.length > 1 && !p.counting) need.push([p.name, `Too fast ${p.fast.length} times in 30 days`, `<button class=\"btn alt\" data-a='{\"a\":\"count\",\"id\":${p.id},\"on\":true}'>Turn on counting<\/button>`, p.id]);\n  }\n  const st = inGroup(\"stopped\").filter((p) => !p.me), fresh = D.people.filter((p) => p.isNew);\n  if (st.length) need.unshift([`${ppl(st.length)} stopped`, `${st.map((p) => p.name).slice(0, 4).join(\", \")}. No training for 7 days`, `<button class=\"btn\" data-back>Bring back<\/button>`]);\n  if (fresh.length) need.unshift([`${ppl(fresh.length)} not told yet`, \"They haven't seen levels and crystals\", `<button class=\"btn\" data-ann>Tell them<\/button>`]);\n  return `<div class=\"hero\"><div class=\"wrap\"><h1>${did ? `${did} trained today` : \"Nobody trained yet\"}<\/h1><div class=\"mut\" style=\"margin-top:6px\">${nice(D.today)}. Tap a crystal to open that person<\/div>\n<div class=\"wall\">${[...D.people].sort((a, b) => b.n7 - a.n7 || b.level - a.level).slice(0, 40).map((p) => `<button data-p=\"${p.id}\">${gem(p)}${esc(p.name).slice(0, 14)}${p.fast.length ? '<i class=\"dot\"><\/i>' : \"\"}<\/button>`).join(\"\")}<\/div><\/div><\/div>\n<div class=\"nums\">${[[\"all\", \"Total\", \"\"], [\"active\", \"Active\", \"var(--green)\"], [\"grind\", \"Grinding\", \"#96680A\"], [\"fast\", \"Too fast\", \"var(--red)\"]].map(([g, t, c]) => `<button data-f=\"${g}\"><b style=\"color:${c}\">${n(g)}<\/b><span>${t}<\/span><\/button>`).join(\"\")}<\/div>\n<div class=\"wrap\"><h2>Needs you<\/h2>${need.length ? need.map((x) => `<div class=\"row\"><div${x[3] ? ` data-p=\"${x[3]}\"` : \"\"}><b>${esc(x[0])}<\/b><span>${esc(x[1])}<\/span><\/div>${x[2]}<\/div>`).join(\"\") : `<p class=\"mut\">Nothing right now.<\/p>`}\n<h2>${pl(D.wk, \"workout\")} this week${diff ? `, ${Math.abs(diff)} ${diff > 0 ? \"more\" : \"fewer\"} than last` : \"\"}<\/h2><div class=\"bars\">${D.chart.map((x) => `<div class=\"${x.d === D.today ? \"t\" : x.d >= D.week ? \"w\" : \"\"}\"><b>${x.n || \"\"}<\/b><u style=\"height:${Math.max(3, Math.round((x.n / top) * 62))}px\"><\/u>${\"SMTWTFS\"[new Date(x.d + \"T00:00Z\").getUTCDay()]}<\/div>`).join(\"\")}<\/div>\n<h2>Settings<\/h2><div class=\"row\"><div><b>Evening message<\/b><span>At 21:30: who trained, who stopped, who was too fast<\/span><\/div><button class=\"sw ${D.evening ? \"on\" : \"\"}\" role=\"switch\" aria-checked=\"${D.evening}\" aria-label=\"Evening message\" data-a='{\"a\":\"evening\",\"on\":${!D.evening}}'><\/button><\/div>\n<div style=\"padding:14px 0\"><b class=\"c\" style=\"font-weight:700;font-size:21px\">Too fast means under<\/b><div class=\"mut small\" style=\"margin-bottom:10px\">For 20 push-ups. Longer challenges get more time.<\/div><div class=\"chips\">${[5, 10, 15, 20].map((v) => `<button class=\"chip ${D.limit === v ? \"on\" : \"\"}\" data-a='{\"a\":\"limit\",\"v\":${v}}'>${v} sec<\/button>`).join(\"\")}<\/div><\/div>\n<h2>What you changed<\/h2>${D.undo ? `<button class=\"btn alt\" data-a='{\"a\":\"undo\"}' style=\"margin-bottom:8px\">Undo last removal<\/button>` : \"\"}${D.log.length ? D.log.map((l) => `<div class=\"small\" style=\"padding:7px 0;border-bottom:1px solid var(--line)\"><span class=\"mut\">${esc(nice(l.t.slice(0, 10)))}, ${esc(l.t.slice(11))}<\/span><br>${esc(l.x)}<\/div>`).join(\"\") : `<p class=\"mut\">Nothing yet.<\/p>`}<\/div>`;\n}\n\nfunction people() {\n  return `<div class=\"hero\"><div class=\"wrap\"><h1>People<\/h1><\/div><\/div><div class=\"wrap\" style=\"padding-top:14px\"><input class=\"in\" id=\"find\" type=\"search\" placeholder=\"Search by name\" aria-label=\"Search by name\" value=\"${esc(find)}\" autocomplete=\"off\">\n<div class=\"chips\" style=\"margin-top:10px\">${Object.keys(GROUP).map((g) => `<button class=\"chip ${filter === g ? \"on\" : \"\"}\" data-f=\"${g}\">${GROUP[g][0]} ${inGroup(g).length}<\/button>`).join(\"\")}<\/div><div id=\"list\" style=\"margin-top:8px\"><\/div><\/div>`;\n}\nfunction list() {\n  const el = $(\"#list\"); if (!el) return;\n  const L = inGroup(filter).filter((p) => p.name.toLowerCase().includes(find.trim().toLowerCase())).sort((a, b) => b.n7 - a.n7 || b.level - a.level);\n  el.innerHTML = L.length ? L.slice(0, 100).map(line).join(\"\") : `<p class=\"mut\" style=\"padding:18px 0\">${find ? \"Nobody has that name.\" : \"Nobody in this group.\"}<\/p>`;\n  setTimeout(work, 30);\n}\n\nconst KINDS = [[\"coins\", \"Coins\"], [\"col\", \"Colour\"], [\"type\", \"Crystal type\"], [\"shield\", \"Streak shield\"], [\"boost\", \"Double XP\"], [\"core\", \"Gold core\"], [\"title\", \"Title\"]];\nconst FIRST = { coins: \"500\", col: \"ruby\", type: \"mirror\", shield: \"1\", boost: \"7\", core: \"1\", title: \"\" };\nconst giftName = () => ({ coins: () => `${num(+G.v || 0)} coins`, col: () => `${D.colours.find((c) => c.k === G.v)?.n} crystal`, type: () => `${D.types.find((t) => t.k === G.v)?.n} crystal type`, shield: () => \"Streak shield\", boost: () => `Double XP for ${pl(+G.v, \"day\")}`, core: () => \"Gold core\", title: () => `Title \"${G.v.trim()}\"` })[G.k]();\nfunction giftForm() {\n  const pick = (l) => `<div class=\"chips\">${l.map(([v, t, dot]) => `<button class=\"chip ${G.v === v ? \"on\" : \"\"}\" data-v=\"${v}\">${dot ? `<i style=\"background:${dot}\"><\/i>` : \"\"}${t}<\/button>`).join(\"\")}<\/div>`;\n  const body = { coins: () => pick([[\"100\", \"100\"], [\"500\", \"500\"], [\"1500\", \"1,500\"], [\"5000\", \"5,000\"]]) + `<input class=\"in\" id=\"amount\" inputmode=\"numeric\" placeholder=\"Another number\" aria-label=\"Number of coins\" style=\"margin-top:8px\" value=\"${[\"100\", \"500\", \"1500\", \"5000\"].includes(G.v) ? \"\" : esc(G.v)}\">`,\n    col: () => pick(D.colours.slice(1).map((c) => [c.k, c.n, HUE[c.k]])), type: () => pick(D.types.slice(1).map((t) => [t.k, t.n])), boost: () => pick([[\"1\", \"1 day\"], [\"3\", \"3 days\"], [\"7\", \"7 days\"], [\"30\", \"30 days\"]]),\n    title: () => `<input class=\"in\" id=\"title\" maxlength=\"24\" placeholder=\"For example: Leg Day Boss\" aria-label=\"Title\" value=\"${esc(G.v)}\">`, shield: () => `<p class=\"mut\">Covers one empty week, so the streak survives.<\/p>`, core: () => `<p class=\"mut\">The crystal glows from the inside.<\/p>` }[G.k]();\n  return `<div class=\"chips\">${KINDS.map(([k, t]) => `<button class=\"chip ${G.k === k ? \"on\" : \"\"}\" data-k=\"${k}\">${t}<\/button>`).join(\"\")}<\/div><div style=\"margin:12px 0\">${body}<\/div><input class=\"in\" id=\"note\" maxlength=\"200\" placeholder=\"Add a note (optional)\" aria-label=\"Note\" value=\"${esc(G.note)}\">`;\n}\n\nfunction one() {\n  const p = P(person); if (!p) { person = 0; return people(); }\n  let cells = [\"M\", \"T\", \"W\", \"T\", \"F\", \"S\", \"S\"].map((x) => `<em>${x}<\/em>`).join(\"\");\n  for (let i = 0; i < 28; i++) { const d = add(D.from, i), g = p.gym.includes(d), r = p.days.includes(d), c = `${g ? \"y\" : r ? \"r\" : d > D.today ? \"f\" : \"\"} ${d === D.today ? \"td\" : \"\"}`; cells += g ? `<button class=\"${c}\" data-day=\"${d}\" aria-label=\"Workout ${nice(d)}\">${+d.slice(8)}<\/button>` : `<u class=\"${c}\">${+d.slice(8)}<\/u>`; }\n  const sw = (on, lab, small, act, off) => `<div class=\"row\"><div><b>${lab}<\/b><span>${small}<\/span><\/div><button class=\"sw ${on ? \"on\" : \"\"}\" role=\"switch\" aria-checked=\"${on}\" aria-label=\"${lab}\" ${off ? \"disabled style='opacity:.45'\" : `data-a='${JSON.stringify(act)}'`}><\/button><\/div>`;\n  const hint = { run: \"Log runs and cardio\", shop: \"Buy with coins\", chal: \"Short tasks at random times\", boost: \"Training counts twice\", core: \"Crystal glows\", maker: \"Sends challenges for free\", types: \"Without the level\", rare: \"Buy them at any level\" };\n  return `<div class=\"hero\"><div class=\"wrap\"><button class=\"back\" data-back1>‹ People<\/button><div class=\"head\"><div><h1>${esc(p.name)}<\/h1><div style=\"margin-top:8px\">Level ${p.level}<\/div><div class=\"mut\">${num(p.coins)} coins, Discipline ${p.disc}<\/div><div style=\"margin-top:6px;color:${p.stopped ? \"#FF9A78\" : \"#8FE8C0\"}\">${p.last ? `Trained ${ago(p.last)}` : \"No training yet\"}<\/div><\/div>${gem(p, true)}<\/div><\/div><\/div>\n<div class=\"wrap\">${p.paused ? `<p style=\"background:#F6D3C8;border-radius:12px;padding:12px 14px;margin-top:14px\">Paused. The bot doesn't message them or take new logs.<\/p>` : \"\"}\n<h2>Give a gift<\/h2>${giftForm()}<button class=\"btn big\" data-gift=\"${p.id}\">Send ${esc(giftName())}<\/button>\n<h2>Functions<\/h2><div class=\"mut small\" style=\"margin-bottom:8px\">Changes last<\/div><div class=\"chips\">${[[1, \"1 day\"], [7, \"7 days\"], [30, \"30 days\"], [0, \"Forever\"]].map(([v, t]) => `<button class=\"chip ${days === v ? \"on\" : \"\"}\" data-days=\"${v}\">${t}<\/button>`).join(\"\")}<\/div><div style=\"margin-top:6px\">\n${Object.keys(D.features).map((k) => { const f = p.flags[k], own = k === \"chal\" && p.chalOff; return sw(own ? false : f.on, D.features[k], own ? \"They turned this off themselves\" : f.until ? `${f.on ? \"On\" : \"Off\"} until ${nice(f.until)}` : hint[k], { a: \"feature\", id: p.id, k, on: !f.on }, own); }).join(\"\")}<\/div>\n<button class=\"btn alt\" data-a='{\"a\":\"reset\",\"id\":${p.id}}' style=\"margin-top:12px\">Back to normal<\/button>\n<h2>Training<\/h2><div class=\"cal\">${cells}<\/div><p class=\"mut small\" style=\"margin-top:8px\">Green is a workout, blue is only a run. Tap a green day to remove it. Weights stay private.<\/p>\n<h2>Challenges<\/h2><p>${pl(p.done, \"challenge\")} done. ${p.fast.length ? `Too fast ${p.fast.length === 1 ? \"once\" : `${p.fast.length} times`} in 30 days:` : \"Never too fast in 30 days.\"}<\/p>${p.fast.slice(-5).reverse().map((q) => `<div class=\"small mut\" style=\"padding-top:4px\">${nice(q.date)}: ${esc(q.what)} in ${q.sec} sec<\/div>`).join(\"\")}\n${p.wait ? `<button class=\"btn\" data-a='{\"a\":\"trust\",\"id\":${p.id}}' style=\"margin-top:10px\">Trust ${esc(p.wait)}<\/button>` : \"\"}\n${sw(p.counting, \"Counting\", \"They tap after every 5, so it's hard to fake\", { a: \"count\", id: p.id, on: !p.counting })}\n${p.me ? \"\" : `<h2>Write to ${esc(p.name)}<\/h2><textarea class=\"in\" id=\"msg\" maxlength=\"2000\" aria-label=\"Message\" placeholder=\"They can reply through the bot\">${esc(notes[p.id] || \"\")}<\/textarea><button class=\"btn big\" data-write=\"${p.id}\">Send message<\/button>\n<button class=\"btn big ${p.paused ? \"\" : \"bad\"}\" data-pause=\"${p.id}\" style=\"margin-top:30px\">${p.paused ? \"Unpause account\" : \"Pause account\"}<\/button>`}<\/div>`;\n}\n\nfunction sendTab() {\n  const w = S.what, to = `<h2>To<\/h2><div class=\"chips\">${[\"all\", \"active\", \"grind\", \"stopped\"].map((g) => `<button class=\"chip ${S.to === g ? \"on\" : \"\"}\" data-to=\"${g}\">${GROUP[g][0]} ${inGroup(g).length}<\/button>`).join(\"\")}<\/div>`;\n  let body = \"\";\n  if (w === \"challenge\") {\n    const ex = D.exercises.find((e) => e.k === S.ex) || D.exercises[0]; S.ex = ex.k;\n    const can = inGroup(S.to).filter((p) => !p.isNew && !p.paused && !p.chalOff && p.flags.chal.on && !p.hadToday).length, all = inGroup(S.to).length;\n    body = `<h2>Challenge<\/h2><div class=\"chips\">${D.exercises.map((e) => `<button class=\"chip ${e.k === ex.k ? \"on\" : \"\"}\" data-ex=\"${e.k}\">${e.n}<\/button>`).join(\"\")}<\/div>${to}\n<div class=\"gold\"><strong>Sudden challenge<\/strong><b>${ex.tiers[0]} to ${ex.tiers[3]}<\/b><strong>${ex.hold ? \"seconds of plank\" : ex.n}<\/strong><div style=\"margin-top:10px\">Everyone gets a number for their level<\/div><\/div>\n<button class=\"btn big\" data-chal=\"${can}\" ${can ? \"\" : \"disabled\"}>${can ? `Send to ${ppl(can)} now` : \"Nobody can get one now\"}<\/button>${can < all ? `<p class=\"mut small\" style=\"margin-top:8px\">${ppl(all - can)} won't get it: they turned challenges off, already had one today, or haven't opened the new version.<\/p>` : \"\"}`;\n  } else if (w === \"gift\") body = `<h2>Gift<\/h2>${giftForm()}${to}<button class=\"btn big\" data-gift=\"${S.to}\" ${inGroup(S.to).length ? \"\" : \"disabled\"}>Send ${esc(giftName())} to ${ppl(inGroup(S.to).length)}<\/button>`;\n  else { const n = inGroup(S.to).filter((p) => !p.me && !p.paused).length; body = `<h2>Message<\/h2><textarea class=\"in\" id=\"all\" maxlength=\"2000\" aria-label=\"Message\" placeholder=\"Write it here\" style=\"min-height:130px\">${esc(S.text)}<\/textarea>${to}<button class=\"btn big\" data-msg=\"${n}\" ${n ? \"\" : \"disabled\"}>${n ? `Send to ${ppl(n)}` : \"Nobody to send to\"}<\/button>`; }\n  return `<div class=\"hero\"><div class=\"wrap\"><h1>Send<\/h1><\/div><\/div><div class=\"wrap\" style=\"padding-top:14px\"><div class=\"chips\">${[[\"challenge\", \"Challenge\"], [\"gift\", \"Gift\"], [\"message\", \"Message\"]].map(([k, t]) => `<button class=\"chip ${w === k ? \"on\" : \"\"}\" data-what=\"${k}\">${t}<\/button>`).join(\"\")}<\/div>${body}<\/div>`;\n}\n\nfunction shop() {\n  const f = (k, n, now, s) => `<label class=\"row\"><div><b>${n}<\/b><span>${s || `Normal price ${num(D.first[k])}`}<\/span><\/div><input class=\"in price\" inputmode=\"numeric\" data-price=\"${k}\" value=\"${k in prices ? esc(prices[k]) : now}\"><\/label>`;\n  return `<div class=\"hero\"><div class=\"wrap\"><h1>Shop prices<\/h1><div class=\"mut\" style=\"margin-top:6px\">In coins. A workout pays 100, a challenge pays 50<\/div><\/div><\/div><div class=\"wrap\">\n<h2>Help and friends<\/h2>${f(\"shield\", \"Streak shield\", D.price.shield)}${f(\"challenge\", \"Send a challenge\", D.price.challenge)}\n<h2>Crystal colours<\/h2>${D.colours.slice(1).map((c) => f(c.k, c.n, c.p, c.lv ? `Needs level ${c.lv}` : \"\")).join(\"\")}\n<p class=\"mut small\" style=\"margin-top:12px\">People keep what they already bought. New prices work for everyone within a minute.<\/p><div class=\"save\"><button class=\"btn big\" data-save>Save prices<\/button><\/div><\/div>`;\n}\n\nconst ICON = { today: '<path d=\"M12 3l8 9-8 9-8-9z\"/><path d=\"M4 12h16\"/>', people: '<circle cx=\"9\" cy=\"8\" r=\"3.5\"/><path d=\"M2.5 20c.6-4 3-6 6.500-6s5.900 2 6.500 6M16 5a3.500 3.500 0 010 6.500M18 14.500c2 .7 3.200 2.600 3.500 5.500\"/>', send: '<path d=\"M13 2L5 13.500h6L10 22l9-12.500h-6.500z\"/>', shop: '<path d=\"M4 8h16l-1.200 12H5.200zM8.500 8V6.500a3.500 3.500 0 017 0V8\"/>' };\nlet lastKey = \"\";\nfunction draw(keep) {\n  const y = scrollY, wx = $(\".wall\")?.scrollLeft || 0, key = tab + person;\n  $(\"#app\").innerHTML = (person ? one() : { today, people, send: sendTab, shop }[tab]()) + `<nav class=\"tabs\"><div>${[[\"today\", \"Today\"], [\"people\", \"People\"], [\"send\", \"Send\"], [\"shop\", \"Shop\"]].map(([k, t]) => `<button class=\"${tab === k ? \"on\" : \"\"}\" data-t=\"${k}\" ${tab === k ? 'aria-current=\"page\"' : \"\"}><svg viewBox=\"0 0 24 24\">${ICON[k]}<\/svg>${t}<\/button>`).join(\"\")}<\/div><\/nav>`;\n  list(); scrollTo(0, keep || key === lastKey ? y : 0); if ($(\".wall\")) $(\".wall\").scrollLeft = wx; lastKey = key;\n  if (tg && tg.BackButton) person ? tg.BackButton.show() : tg.BackButton.hide();\n  setTimeout(work, 30);\n}\nconst back = () => { person = 0; draw(); };\n\ndocument.addEventListener(\"input\", (e) => {\n  const t = e.target;\n  if (t.id === \"find\") { find = t.value; list(); }\n  if (t.id === \"note\") G.note = t.value;\n  if (t.id === \"msg\") notes[person] = t.value;\n  if (t.id === \"all\") S.text = t.value;\n  if (t.id === \"amount\" || t.id === \"title\") { G.v = t.id === \"amount\" ? t.value.replace(/\\D/g, \"\") : t.value; document.querySelectorAll(\"[data-v].on\").forEach((x) => x.classList.remove(\"on\")); const b = $(\"[data-gift]\"); if (b) b.textContent = `Send ${giftName()}${person ? \"\" : ` to ${ppl(inGroup(S.to).length)}`}`; }\n  if (t.dataset.price) prices[t.dataset.price] = t.value;\n});\ndocument.addEventListener(\"click\", (e) => {\n  const b = e.target.closest(\"button,[data-p]\"); if (!b || b.disabled || busy || !D) return;\n  const d = b.dataset;\n  if (d.t) { tab = d.t; person = 0; return draw(); }\n  if (d.a) { const act = JSON.parse(d.a); if (act.a === \"feature\") act.days = days; return call(act); }\n  if (d.p) { person = +d.p; tab = \"people\"; G = { k: \"coins\", v: \"500\", note: \"\" }; return draw(); }\n  if (\"back1\" in d) return back();\n  if (d.f) { filter = d.f; tab = \"people\"; person = 0; return draw(); }\n  if (d.k) { G.k = d.k; G.v = FIRST[d.k]; return draw(true); }\n  if (d.v) { G.v = d.v; return draw(true); }\n  if (d.days) { days = +d.days; return draw(true); }\n  if (d.what) { S.what = d.what; return draw(true); }\n  if (d.to) { S.to = d.to; return draw(true); }\n  if (d.ex) { S.ex = d.ex; return draw(true); }\n  if (d.lift) { const [id, i] = d.lift.split(\",\"), l = P(+id).odd.find((x) => x.i === +i); return ask(\"Remove this lift?\", `${P(+id).name}: ${l.name} ${l.kg} kg x ${l.reps}. They get a message, and you can undo it.`, \"Remove lift\", () => call({ a: \"rmlift\", id: +id, i: +i }), true); }\n  if (d.day) return ask(`Remove ${nice(d.day)}?`, `${P(person).name} loses this workout and its XP. They get a message, and you can undo it on the Today tab.`, \"Remove workout\", () => call({ a: \"rmday\", id: person, date: d.day }), true);\n  if (d.pause) { const p = P(+d.pause); return p.paused ? call({ a: \"pause\", id: p.id, on: false }) : ask(`Pause ${p.name}?`, \"The bot stops messaging them and doesn't take new logs. Their progress is kept.\", \"Pause account\", () => call({ a: \"pause\", id: p.id, on: true }), true); }\n  if (d.write) { const text = (notes[person] || \"\").trim(); if (!text) return toast(\"Write something first.\", true); return call({ a: \"write\", id: +d.write, text }).then((ok) => { if (ok) { notes[person] = \"\"; draw(true); } }); }\n  if (\"back\" in d) { const n = inGroup(\"stopped\").length; return ask(\"Bring them back?\", `${ppl(n)} ${n === 1 ? \"gets\" : \"get\"} double XP for 7 days with this note:\\n\"We miss you at training. Come back this week!\"`, `Send to ${ppl(n)}`, () => call({ a: \"gift\", to: \"stopped\", k: \"boost\", v: \"7\", note: \"We miss you at training. Come back this week!\" })); }\n  if (\"ann\" in d) return ask(\"Tell them about the new version?\", \"They see their level, and that their old workouts already count.\", \"Tell them\", () => call({ a: \"announce\" }));\n  if (d.gift) {\n    const solo = /^\\d+$/.test(d.gift), to = solo ? +d.gift : d.gift, n = solo ? 1 : inGroup(to).length;\n    if (G.k === \"coins\" && !(+G.v > 0 && +G.v <= 100000)) return toast(\"Coins go from 1 to 100,000.\", true);\n    if (G.k === \"title\" && G.v.trim().length < 2) return toast(\"Write the title first.\", true);\n    const go = () => call({ a: \"gift\", to, k: G.k, v: G.v, note: G.note }).then((ok) => { if (ok) { G.note = \"\"; draw(true); } });\n    return ask(`Send ${giftName()}?`, `To ${solo ? P(to).name : ppl(n)}${G.note ? `\\n\"${G.note}\"` : \"\"}`, \"Send gift\", go);\n  }\n  if (d.chal) return ask(\"Send it now?\", `${D.exercises.find((x) => x.k === S.ex).n[0].toUpperCase() + D.exercises.find((x) => x.k === S.ex).n.slice(1)} to ${ppl(+d.chal)}. You can't take it back.`, \"Send challenge\", () => call({ a: \"challenge\", to: S.to, ex: S.ex }));\n  if (d.msg) { if (!S.text.trim()) return toast(\"Write something first.\", true); return ask(`Send to ${ppl(+d.msg)}?`, S.text.trim(), \"Send message\", () => call({ a: \"message\", to: S.to, text: S.text }).then((ok) => { if (ok) { S.text = \"\"; draw(true); } })); }\n  if (\"save\" in d) { const out = {}; for (const k in prices) { const t = String(prices[k]).replace(/[ ,]/g, \"\"); if (!/^\\d{1,6}$/.test(t) || +t > 100000) return toast(\"Prices go from 0 to 100,000.\", true); out[k] = +t; } if (!Object.keys(out).length) return toast(\"Nothing changed.\"); return call({ a: \"prices\", prices: out }).then((ok) => { if (ok) { prices = {}; draw(true); } }); }\n});\nif (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor(\"#071311\"); tg.setBackgroundColor(\"#EDF3EE\"); if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch {} tg.BackButton && tg.BackButton.onClick(back); }\ncall({ a: \"home\" }, true);\n<\/script><\/body><\/html>\n";
